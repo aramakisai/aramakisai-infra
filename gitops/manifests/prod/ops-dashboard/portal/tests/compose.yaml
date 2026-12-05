@@ -13,7 +13,7 @@ services:
     volumes:
       - ${T_COLLECTOR_CONF}:/etc/nginx/conf.d/default.conf:ro
   valkey:
-    image: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+    image: valkey/valkey:8-alpine@sha256:c3b7a10e8080c9de0c61791a78c791b293fa440e791d7b67bcd2be968f3446a7
     # 本番の redis.yaml と同じ権限・引数で動くことを確かめる
     user: "65532:65532"
     read_only: true
