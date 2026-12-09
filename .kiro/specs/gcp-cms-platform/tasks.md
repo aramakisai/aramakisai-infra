@@ -54,7 +54,7 @@
   - 完了状態: apply 後、8 つの SA が存在し、plan でステージング系 SA に本番リソースへの権限が無いことを確認できる
   - _Requirements: 1.3, 3.4, 5.10, 10.1, 12.9_
 
-- [ ] 2.5 (P) R2 バケット 4 つとアクセスキーを用意する
+- [x] 2.5 (P) R2 バケット 4 つとアクセスキーを用意する
   - `aramakisai-cms-media`・`aramakisai-cms-media-staging`・`aramakisai-cms-db-exports`・`aramakisai-web-archive` を `location = "APAC"`、公開アクセス・r2.dev 無効で定義する
   - S3 互換キーを手動で用途ごとに発行し、バケット単位に絞る(R2 の権限はトークン単位で 1 種類のため 5 本: 本番メディア Object Read & Write、ステージングメディア Object Read & Write、エクスポート Object Read & Write(書き込みだけの権限は無い)、更新用の本番メディア Object Read only、更新用のステージングメディア Object Read & Write)。登録は 3.1 で行う
   - エクスポート用バケットの保持期間(30 日、仮)をダッシュボードのライフサイクルルールで設定する
