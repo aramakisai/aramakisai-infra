@@ -81,7 +81,7 @@
   - _Depends: 2.2_
   - _Requirements: 5.5, 10.1, 10.2, 12.9_
 
-- [ ] 2.8 Secret Manager のシークレットの器と読み取り権限を定義する
+- [x] 2.8 Secret Manager のシークレットの器と読み取り権限を定義する
   - 2.2 で「Secret Manager へ移す」としたキーを `<scope>_<KEY>` の ID で `for_each` の一覧に並べ、user-managed replication asia-northeast1 で器を作る。S-2(ログイン)と S-3(SMTP)が使うキーの器も含める
   - `SIGNAGE_QUAKE_URL`・`SIGNAGE_QUAKE_TOKEN`・`OPS_PARKING_HEALTH_TOKEN`・`GEMINI_API_KEY`・`PARKING_CAMERA_DISCORD_WEBHOOK_URL` の器を作らない
   - design の SecretStore にある、Infisical に無い器(R2 キー、`staging_PAYLOAD_SECRET`、web の CI 専用の `ci_CLOUDFLARE_API_TOKEN` 等)と、`ci_STAMP_SIGNING_SECRET_STAGING`、`prod_CMS_PROD_OIDC_CLIENT_ID`・`_SECRET` も含める
