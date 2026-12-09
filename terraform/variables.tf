@@ -272,14 +272,17 @@ variable "gcp_region" {
 variable "gcp_project_id" {
   description = "CMS 基盤の GCP プロジェクト ID"
   type        = string
+  default     = "aramakisai-home-page"
 }
 
 variable "gcp_billing_account_name" {
   description = "課金アカウントの表示名 (data source で ID を引く)"
   type        = string
+  default     = "請求先アカウント"
 }
 
 variable "gcp_operators_group" {
   description = "運用者グループのメールアドレス (roles/owner と Cloud SQL の DB ユーザー)"
   type        = string
+  default     = "system@aramakisai.com"
 }

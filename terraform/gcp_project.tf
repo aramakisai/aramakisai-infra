@@ -7,9 +7,14 @@ data "google_billing_account" "this" {
   open         = true
 }
 
+import {
+  to = google_project.cms
+  id = var.gcp_project_id
+}
+
 resource "google_project" "cms" {
   project_id      = var.gcp_project_id
-  name            = var.gcp_project_id
+  name            = "aramakisai home page"
   org_id          = data.google_organization.this.org_id
   billing_account = data.google_billing_account.this.id
 
