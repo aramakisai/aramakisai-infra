@@ -268,3 +268,18 @@ variable "gcp_region" {
   type        = string
   default     = "asia-northeast1"
 }
+
+variable "gcp_project_id" {
+  description = "CMS 基盤の GCP プロジェクト ID"
+  type        = string
+}
+
+variable "gcp_billing_account_name" {
+  description = "課金アカウントの表示名 (data source で ID を引く)"
+  type        = string
+}
+
+variable "gcp_operators_group" {
+  description = "運用者グループのメールアドレス (roles/owner と Cloud SQL の DB ユーザー)"
+  type        = string
+}
