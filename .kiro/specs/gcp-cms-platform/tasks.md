@@ -25,14 +25,14 @@
 
 - [ ] 2. P1: `infisical run` のまま GCP と Cloudflare の基盤を Terraform で作る
 
-- [ ] 2.1 Terraform に google provider を加える
+- [x] 2.1 Terraform に google provider を加える
   - google provider `~> 8.0` を追加し、`required_version` を `>= 1.11` に上げる。cloudflare provider は `~> 4.0` のまま
   - リージョン asia-northeast1 を変数で持ち、リージョンを持つ全 GCP リソースがこの値を使う
   - HCP Terraform の「リモート実行」の記載を実態(local 実行、state の保存のみ)に直す
   - 完了状態: `infisical run` 経由の `terraform init`・`plan` が google provider を含めて通り、既存リソースに差分が出ない
   - _Requirements: 1.4, 1.5_
 
-- [ ] 2.2 (P) Infisical の全キーと利用箇所を棚卸しして分類する
+- [x] 2.2 (P) Infisical の全キーと利用箇所を棚卸しして分類する
   - Infisical プロジェクトの全環境の全キーを「Secret Manager へ移す(scope `prod`・`staging`・`ci`・`tf`・`ops` を付与)」「秘密でない設定値として Terraform の変数・Cloud Run の env に置く」「移さない(駐車場・緊急地震速報・Authentik 時代・旧基盤専用の値を含む)」に分ける
   - 利用箇所を、CMS の実行時 / GitHub Actions(web・infra)/ Terraform の実行 / 手元の運用作業 / 他リポジトリ の区分で洗い出し、web の CI で Secret Manager を読むワークフロー(`web-ci` プールの condition の対象)を確定する
   - 「移さない」「設定値にする」キーは運用ドキュメントの表に名前と理由だけを書く(値・件数を書かない)。「Secret Manager へ移す」キーは 2.8 の器の一覧が記録になる
@@ -40,14 +40,14 @@
   - _Boundary: SecretInventory_
   - _Requirements: 5.1, 5.2_
 
-- [ ] 2.3 GCP プロジェクトと運用者グループの IAM を定義する
+- [x] 2.3 GCP プロジェクトと運用者グループの IAM を定義する
   - 組織(domain `aramakisai.com`)と課金アカウント(表示名)を data source で引き、リポジトリに ID を書かない。プロジェクトは `deletion_policy = "PREVENT"`
   - API(run・sqladmin・secretmanager・iam・iamcredentials・sts・siteverification・cloudresourcemanager)を `disable_on_destroy = false` で有効化する
   - 運用者グループ(変数 `gcp_operators_group`)に `roles/owner` を付与する
   - 完了状態: apply 後、組織配下にプロジェクトがあり、plan の IAM 差分で個人アカウントへの付与が 0 件である
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
 
-- [ ] 2.4 用途ごとのサービスアカウントと権限を定義する
+- [x] 2.4 用途ごとのサービスアカウントと権限を定義する
   - `cms-prod-runtime`・`cms-prod-migrator`・`cms-prod-deployer`・`cms-staging-runtime`・`cms-staging-migrator`・`cms-staging-deployer`・`cms-db-export`・`cms-staging-refresh` を作り、design の ServiceAccounts の表どおりの GCP 権限(cloudsql.client・instanceUser、deployer の run.developer と serviceAccountUser)を付ける
   - ステージング系の SA に、本番のサービス・ジョブ・シークレット・本番メディアキーへの権限を与えない
   - SA キーを発行しない
@@ -63,7 +63,7 @@
   - _Boundary: MediaStorage_
   - _Requirements: 7.1, 7.4, 8.1, 8.2, 8.3, 8.4, 12.3_
 
-- [ ] 2.6 Cloud SQL インスタンスとデータベース、IAM DB ユーザーを定義する
+- [x] 2.6 Cloud SQL インスタンスとデータベース、IAM DB ユーザーを定義する
   - `POSTGRES_16`、`edition = ENTERPRISE`、`db-f1-micro`、ゾーン単一、SSD 10GB 自動増加、`deletion_protection = true`
   - パブリック IP・authorized networks なし・`ssl_mode = TRUSTED_CLIENT_CERTIFICATE_REQUIRED`・`cloudsql.iam_authentication = on`
   - 自動バックアップ(保持 14 世代、仮)、PITR、ログ保持 7 日、平日夜間 1 時間のメンテナンスウィンドウ
@@ -73,10 +73,10 @@
   - _Requirements: 3.1, 3.2, 3.3, 4.1, 4.2, 9.1, 12.2_
 
 - [ ] 2.7 (P) Workload Identity のプールとプロバイダを定義する
-  - プール `cms-prod-deploy`・`cms-staging-deploy`・`web-ci`・`cms-db-export`・`cms-staging-refresh` を design の API Contract の condition どおりに作り、全プロバイダに `repository_owner_id` と `repository_id` の数値 ID の条件を含める
-  - `web-ci` の condition は 2.2 で確定したワークフローに限る
-  - 各プールに対応する SA の `roles/iam.workloadIdentityUser` を principalSet で付与する(`web-ci` は SA を使わない)
-  - 完了状態: apply 後に 5 プールが存在し、各 condition が design の表と一致している
+  - プール `cms-prod-deploy`・`cms-staging-deploy`・`web-ci`・`web-ci-pr`・`cms-db-export`・`cms-staging-refresh` を design の API Contract の condition どおりに作り、全プロバイダに `repository_owner_id` と `repository_id` の数値 ID の条件を含める
+  - `web-ci` は main で動く `frontend-ci.yml`・`bus-timetable-update.yml`、`web-ci-pr` は `frontend-ci.yml` の PR と dev への push に限る
+  - 各プールに対応する SA の `roles/iam.workloadIdentityUser` を principalSet で付与する(`web-ci`・`web-ci-pr` は SA を使わない)
+  - 完了状態: apply 後に 6 プールが存在し、各 condition が design の表と一致している
   - _Boundary: IdentityFederation_
   - _Depends: 2.2_
   - _Requirements: 5.5, 10.1, 10.2, 12.9_
@@ -84,7 +84,8 @@
 - [ ] 2.8 Secret Manager のシークレットの器と読み取り権限を定義する
   - 2.2 で「Secret Manager へ移す」としたキーを `<scope>_<KEY>` の ID で `for_each` の一覧に並べ、user-managed replication asia-northeast1 で器を作る。S-2(ログイン)と S-3(SMTP)が使うキーの器も含める
   - `SIGNAGE_QUAKE_URL`・`SIGNAGE_QUAKE_TOKEN`・`OPS_PARKING_HEALTH_TOKEN`・`GEMINI_API_KEY`・`PARKING_CAMERA_DISCORD_WEBHOOK_URL` の器を作らない
-  - 読み取り権限をシークレット単位で、使う SA(`ci_*` は `web-ci` プールへ direct で `secretAccessor`)と運用者グループだけに付ける
+  - design の SecretStore にある、Infisical に無い器(R2 キー、`staging_PAYLOAD_SECRET`、web の CI 専用の `ci_CLOUDFLARE_API_TOKEN` 等)と、`ci_STAMP_SIGNING_SECRET_STAGING`、`prod_CMS_PROD_OIDC_CLIENT_ID`・`_SECRET` も含める
+  - 読み取り権限をシークレット単位で、使う SA(`ci_*` は design の表どおり `web-ci`・`web-ci-pr` プールへ direct で `secretAccessor`)と運用者グループだけに付ける
   - 値を Terraform に書かない
   - 完了状態: apply 後に器が一覧どおり存在し、plan でステージング系 SA に `prod_*` の読み取り権限が無いことを確認できる
   - _Requirements: 5.1, 5.4, 5.9, 5.10, 12.9_
@@ -101,6 +102,8 @@
 - [ ] 3.1 シークレットの値を Secret Manager に登録する
   - 運用者の手元で Infisical の値を標準出力に出さずにパイプで `gcloud secrets versions add --data-file=-` へ渡す。スクリプトはリポジトリに置かない
   - 2.5 で発行した R2 キーを登録する
+  - web の CI 専用の Cloudflare トークンを design の権限で発行し(ダッシュボード操作)、`ci_CLOUDFLARE_API_TOKEN` に登録する。D1 をデータベース単位に絞れるかを発行時に確かめて記録する
+  - `staging_PAYLOAD_SECRET` を新しく生成して登録する
   - 利用箇所を切り替える前に登録を終える
   - 完了状態: 2.8 の器のうち人が持つ値の全シークレットにバージョンがあり、作業の記録・ログに値が出ていない
   - _Requirements: 5.3, 5.9_
