@@ -110,6 +110,22 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 - Terraform では発行しない。普段の `terraform apply` 用トークンにトークン発行権限 (User > API Tokens > Edit) を持たせると、漏えい時の被害がアカウント全体に及ぶため、ダッシュボードで手動発行する。
 - ローテーション: ダッシュボードで再発行 → Infisical の `CLOUDFLARE_PURGE_TOKEN` を更新 → ESO の更新を待つ。Reloader が cms を再起動する。
 
+### CMS の R2 S3 互換キーとエクスポートの保持期間 (Terraform 外)
+
+- ダッシュボード (R2 → Manage API tokens) で Account API トークンを 5 本発行する。いずれも TTL は無期限で、Specify bucket(s) で 1 バケットに絞る。R2 の権限はトークン単位で 1 種類のため、用途ごとに分ける。
+
+  | トークン名 | バケット | 権限 | 登録先 (GCP Secret Manager) |
+  | --- | --- | --- | --- |
+  | `cms-prod-media` | `aramakisai-cms-media` | Object Read & Write | `prod_S3_ACCESS_KEY_ID`・`prod_S3_SECRET_ACCESS_KEY` |
+  | `cms-staging-media` | `aramakisai-cms-media-staging` | Object Read & Write | `staging_S3_ACCESS_KEY_ID`・`staging_S3_SECRET_ACCESS_KEY` |
+  | `cms-db-export` | `aramakisai-cms-db-exports` | Object Read & Write | `ops_EXPORT_S3_ACCESS_KEY_ID`・`ops_EXPORT_S3_SECRET_ACCESS_KEY` |
+  | `cms-refresh-prod-media` | `aramakisai-cms-media` | Object Read only | `ops_REFRESH_PROD_MEDIA_S3_ACCESS_KEY_ID`・`ops_REFRESH_PROD_MEDIA_S3_SECRET_ACCESS_KEY` |
+  | `cms-refresh-staging-media` | `aramakisai-cms-media-staging` | Object Read & Write | `ops_REFRESH_STAGING_MEDIA_S3_ACCESS_KEY_ID`・`ops_REFRESH_STAGING_MEDIA_S3_SECRET_ACCESS_KEY` |
+
+- Terraform では発行しない。普段の `terraform apply` 用トークンにトークン発行権限を持たせると、漏えい時の被害がアカウント全体に及ぶため、ダッシュボードで手動発行する。
+- ローテーション: ダッシュボードで再発行 → `gcloud secrets versions add <ID> --data-file=-` で新しいバージョンを登録 → 旧トークンを削除。
+- ライフサイクルルール: `aramakisai-cms-db-exports` に `delete-after-30d` (prefix なし、作成から 30 日で削除) を設定している。30 日は仮の値。cloudflare provider 4.x にはライフサイクルのリソースが無いため、ダッシュボードで設定する。既定の Multipart Abort ルールはそのまま。
+
 ### Terraform の出力パラメータと外部連携
 - **healthchecksio_mailserver_backup_ping_url**: mailserver バックアップの生存確認用。Infisical の `HEALTHCHECKS_MAILSERVER_BACKUP_PING_URL` へ反映。
 - **netdata_room_id**: Netdata Cloud aramakisai-prod Room ID。Infisical の `NETDATA_CLAIM_ROOMS` へ反映し、エージェントの Claim に使用。
