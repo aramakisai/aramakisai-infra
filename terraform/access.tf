@@ -362,3 +362,25 @@ resource "google_secret_manager_secret_version" "cms_dev_access" {
   secret_data_wo         = each.value
   secret_data_wo_version = parseint(substr(sha1(cloudflare_zero_trust_access_service_token.cms_dev_preview.id), 0, 7), 16)
 }
+
+resource "google_secret_manager_secret_version" "signage_notify_access" {
+  for_each = {
+    prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_ID     = cloudflare_zero_trust_access_service_token.signage_notify.client_id
+    prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET = cloudflare_zero_trust_access_service_token.signage_notify.client_secret
+  }
+
+  secret                 = google_secret_manager_secret.this[each.key].id
+  secret_data_wo         = each.value
+  secret_data_wo_version = parseint(substr(sha1(cloudflare_zero_trust_access_service_token.signage_notify.id), 0, 7), 16)
+}
+
+resource "google_secret_manager_secret_version" "e2e_ci_access" {
+  for_each = {
+    ci_CF_ACCESS_CLIENT_ID     = cloudflare_zero_trust_access_service_token.e2e_ci.client_id
+    ci_CF_ACCESS_CLIENT_SECRET = cloudflare_zero_trust_access_service_token.e2e_ci.client_secret
+  }
+
+  secret                 = google_secret_manager_secret.this[each.key].id
+  secret_data_wo         = each.value
+  secret_data_wo_version = parseint(substr(sha1(cloudflare_zero_trust_access_service_token.e2e_ci.id), 0, 7), 16)
+}

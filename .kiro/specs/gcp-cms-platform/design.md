@@ -430,7 +430,7 @@ flowchart TB
 
   `web-ci` だけが読む値: `ci_STAMP_SIGNING_SECRET`(本番)、`ci_GH_APP_ID`・`ci_GH_APP_PRIVATE_KEY`。`ci_CLOUDFLARE_API_TOKEN`・`ci_STAFF_OIDC_CLIENT_SECRET` は両方のプールが読む。
 - 残るリスク: PR のプレビューは本番の Worker `aramakisai-web` にバージョンをアップロードする(現行の web の構成)ため、`ci_CLOUDFLARE_API_TOKEN` は本番の Worker の Editor を含み、PR から本番の Worker を差し替える余地が残る。プレビュー用の Worker を分けるのは web の構成変更で、本 spec の範囲外。
-- `ci_CLOUDFLARE_API_TOKEN` は Terraform 用の `tf_CLOUDFLARE_API_TOKEN` と別の、web の CI 専用に新しく発行するトークンにする。権限は web が使う各 Worker への Workers Editor(Worker 単位のスコープ)、D1 の Edit、`aramakisai.com` ゾーンの Workers Routes の Edit。D1 をデータベース単位に絞れる場合は、dev と本番の 2 つのデータベースに絞る。これで Cloudflare の全設定を変更できる Terraform 用のトークンは web の CI から外れる。
+- `ci_CLOUDFLARE_API_TOKEN` は Terraform 用の `tf_CLOUDFLARE_API_TOKEN` と別の、web の CI 専用に新しく発行するトークンにする。権限は web が使う各 Worker への Workers Editor(Worker 単位のスコープ)、D1 の Edit、`aramakisai.com` ゾーンの Workers Routes の Edit、static archive 用 R2 バケットへの Workers R2 Storage の Edit(デプロイが `wrangler r2 object get/put/delete --remote` でこのバケットを読み書きするため。バケット単位に絞れる場合は絞る)。D1 をデータベース単位に絞れる場合は、dev と本番の 2 つのデータベースに絞る。これで Cloudflare の全設定を変更できる Terraform 用のトークンは web の CI から外れる。
 
 **Contracts**: API [x]
 

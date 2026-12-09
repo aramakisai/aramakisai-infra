@@ -102,7 +102,7 @@
 - [ ] 3.1 シークレットの値を Secret Manager に登録する
   - 運用者の手元で Infisical の値を標準出力に出さずにパイプで `gcloud secrets versions add --data-file=-` へ渡す。スクリプトはリポジトリに置かない
   - 2.5 で発行した R2 キーを登録する
-  - web の CI 専用の Cloudflare トークンを design の権限で発行し(ダッシュボード操作)、`ci_CLOUDFLARE_API_TOKEN` に登録する。D1 をデータベース単位に絞れるかを発行時に確かめて記録する
+  - web の CI 専用の Cloudflare トークンを design の権限で発行し(ダッシュボード操作)、`ci_CLOUDFLARE_API_TOKEN` に登録する。D1 と static archive 用 R2 バケットをそれぞれ単位で絞れるかを発行時に確かめて記録する
   - `staging_PAYLOAD_SECRET` を新しく生成して登録する
   - 利用箇所を切り替える前に登録を終える
   - 完了状態: 2.8 の器のうち人が持つ値の全シークレットにバージョンがあり、作業の記録・ログに値が出ていない
