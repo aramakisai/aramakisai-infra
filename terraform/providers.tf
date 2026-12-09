@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.9"
+  required_version = ">= 1.11"
 
   required_providers {
     hcloud = {
@@ -30,14 +30,18 @@ terraform {
       source  = "kristofferahl/healthchecksio"
       version = "~> 1.6"
     }
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 8.0"
+    }
     netdata = {
       source  = "netdata/netdata"
       version = "~> 0.6"
     }
   }
 
-  # Terraform Cloud (HCP Terraform) 無料枠
-  # organization / workspaces は実際の値に変更してください
+  # HCP Terraform は state の保存だけに使う (ワークスペースは local 実行)。
+  # 認証情報は実行者の環境 (infisical run / ADC) から渡す。
   cloud {
     organization = "aramakisai"
     workspaces {
@@ -67,6 +71,10 @@ provider "random" {}
 
 provider "uptimerobot" {
   api_key = var.uptimerobot_api_key != "" ? var.uptimerobot_api_key : null
+}
+
+provider "google" {
+  region = var.gcp_region
 }
 
 provider "healthchecksio" {

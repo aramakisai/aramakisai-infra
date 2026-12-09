@@ -93,8 +93,7 @@ resource "hcloud_server" "nodes" {
 # ============================================================
 
 # TODO: Ansible bootstrap を手動実行に変更
-# HCP Terraform リモート実行ではこのリソースが機能しないため、
-# Tailscale にノードが登録された後、手動で以下を実行:
+# Tailscale にノードが登録された後、Terraform の外で手動実行する:
 # cd ansible && ansible-playbook -i inventory/tailscale.yml playbooks/k3s-bootstrap.yml
 #
 # resource "null_resource" "ansible_bootstrap" {

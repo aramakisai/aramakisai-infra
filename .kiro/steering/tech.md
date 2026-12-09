@@ -8,7 +8,7 @@
 infisical run -- terraform apply
   └── Hetzner ノード × 1 (CX33) + Cloudflare DNS/Tunnel/Access + Tailscale auth key
 
-↓ Terraform 完了後に手動実行 (null_resource は HCP Terraform 非対応のためコメントアウト済み)
+↓ Terraform 完了後に手動実行 (null_resource はコメントアウト済み)
 
 infisical run -- ansible-playbook k3s-bootstrap.yml
   └── K3s シングルノード → Cilium CNI → cloudflared → ArgoCD → App of Apps
@@ -20,7 +20,7 @@ tailnet policy (ACL) は `terraform/tailscale-acl.hujson.tftpl` を正本とし�
 
 ## Core Technologies
 
-- **IaC**: Terraform >= 1.9、tfstate は Terraform Cloud で管理
+- **IaC**: Terraform >= 1.11、実行は手元 (local 実行)、tfstate の保存のみ Terraform Cloud (HCP Terraform)
 - **構成管理**: Ansible >= 2.14
 - **Kubernetes**: K3s v1.36.3+k3s1 (シングルノード、prod-node-1)
 - **CNI**: Cilium (Flannel・NetworkPolicy は無効化)
@@ -39,6 +39,7 @@ tailnet policy (ACL) は `terraform/tailscale-acl.hujson.tftpl` を正本とし�
 | uptimerobot | uptimerobot/uptimerobot | ~> 1.8 |
 | healthchecksio | kristofferahl/healthchecksio | ~> 1.6 |
 | netdata | netdata/netdata | ~> 0.4 |
+| google | hashicorp/google | ~> 8.0 |
 
 IdP は Zitadel。Zitadel のリソース管理は `ansible/roles/zitadel-bootstrap` が担い、Terraform provider は使わない。
 Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残すが、ルートモジュール外のため
@@ -142,7 +143,7 @@ email claim を読むため、`ansible/roles/zitadel-bootstrap/vars/resources.ym
 本番では `ZITADEL_EXTERNAL_DOMAIN=idp.aramakisai.com` の指定が必須 (README のコマンド例参照)。`--check` 非対応: 参照 API の応答を前提とする処理が check モードで失敗する。
 
 ### Ansible 実行タイミング
-- `null_resource` + `local-exec` は HCP Terraform リモート実行非対応のため `main.tf` でコメントアウト済み。
+- `null_resource` + `local-exec` は `main.tf` でコメントアウト済み。
 - **Terraform 完了後、常に手動で Ansible を実行する**（設定変更のみの場合も同様）。
 
 ### k3s-bootstrap.yml の再実行安全性

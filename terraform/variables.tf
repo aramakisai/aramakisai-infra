@@ -258,3 +258,13 @@ variable "netdata_space_id" {
   type        = string
   default     = ""
 }
+
+# ============================================================
+# GCP (CMS 基盤)
+# ============================================================
+
+variable "gcp_region" {
+  description = "GCP リソースのリージョン"
+  type        = string
+  default     = "asia-northeast1"
+}
