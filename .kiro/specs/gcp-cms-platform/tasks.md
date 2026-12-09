@@ -90,7 +90,7 @@
   - 完了状態: apply 後に器が一覧どおり存在し、plan でステージング系 SA に `prod_*` の読み取り権限が無いことを確認できる
   - _Requirements: 5.1, 5.4, 5.9, 5.10, 12.9_
 
-- [ ] 2.9 `cms-dev` の Access アプリとプレビュー用サービストークンを定義する
+- [x] 2.9 `cms-dev` の Access アプリとプレビュー用サービストークンを定義する
   - `cms-dev.aramakisai.com`(self_hosted)を既存の Access アプリ一覧に加え、`allow_zitadel` で人を通す
   - サービストークン `cms_dev_preview`(`duration = 8760h`、`min_days_for_renewal = 30`、`create_before_destroy`)と non_identity ポリシーを追加する
   - トークンの値を `secret_data_wo` で `ci_CMS_DEV_ACCESS_CLIENT_ID`・`ci_CMS_DEV_ACCESS_CLIENT_SECRET` に書き込む
