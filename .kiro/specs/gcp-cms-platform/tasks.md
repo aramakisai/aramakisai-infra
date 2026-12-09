@@ -72,7 +72,7 @@
   - 完了状態: apply 後にインスタンスと 3 データベースがあり、コネクタ・Auth Proxy 以外の接続が拒否される
   - _Requirements: 3.1, 3.2, 3.3, 4.1, 4.2, 9.1, 12.2_
 
-- [ ] 2.7 (P) Workload Identity のプールとプロバイダを定義する
+- [x] 2.7 (P) Workload Identity のプールとプロバイダを定義する
   - プール `cms-prod-deploy`・`cms-staging-deploy`・`web-ci`・`web-ci-pr`・`cms-db-export`・`cms-staging-refresh` を design の API Contract の condition どおりに作り、全プロバイダに `repository_owner_id` と `repository_id` の数値 ID の条件を含める
   - `web-ci` は main で動く `frontend-ci.yml`・`bus-timetable-update.yml`、`web-ci-pr` は `frontend-ci.yml` の PR と dev への push に限る
   - 各プールに対応する SA の `roles/iam.workloadIdentityUser` を principalSet で付与する(`web-ci`・`web-ci-pr` は SA を使わない)
