@@ -9,7 +9,7 @@ Infisical の全環境の全キーを、Secret Manager へ移す・設定値に�
 | 区分 | 切替先 |
 |---|---|
 | CMS の実行時 | Cloud Run の secret env (Secret Manager) |
-| GitHub Actions (web) | Workload Identity 連携の `web-ci` プール経由で Secret Manager から取得 |
+| GitHub Actions (web) | Workload Identity 連携で Secret Manager から取得。main で動くものは `web-ci` プール、PR と dev への push は `web-ci-pr` プール |
 | GitHub Actions (infra) | 旧基盤用は切り替えずに旧基盤とともに止める。新設のワークフローは各プールの SA で取得 |
 | Terraform の実行 | 運用者の ADC で Secret Manager から取得 |
 | 手元の運用作業 | `gcloud secrets versions access` |

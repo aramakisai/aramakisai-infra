@@ -84,6 +84,19 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev_workers_
   allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
 }
 
+# ステージング CMS。Cloud Run のドメインマッピングには Cloudflare を経由しない到達経路があるため、
+# CMS 側でも Cf-Access-Jwt-Assertion を検証する (design の StagingAccessGuard)
+resource "cloudflare_zero_trust_access_application" "cms_dev" {
+  account_id       = var.cloudflare_account_id
+  name             = "cms-dev"
+  domain           = "cms-dev.aramakisai.com"
+  type             = "self_hosted"
+  session_duration = "24h"
+
+  auto_redirect_to_identity = true
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+}
+
 # サイネージの画面とAPIを認証済みの端末に限る。外部の要求をWorkerの前で止め、
 # Workersのリクエスト数とCMSの負荷を抑える。公式サイトの他のパスは保護しない。
 # 端末はブラウザでログインし、セッションは上限の730hにして開催前日の再ログインで開催期間をまたぐ。
@@ -160,6 +173,7 @@ locals {
     aramakisai_web_workers_dev     = cloudflare_zero_trust_access_application.aramakisai_web_workers_dev.id
     aramakisai_web_dev             = cloudflare_zero_trust_access_application.aramakisai_web_dev.id
     aramakisai_web_dev_workers_dev = cloudflare_zero_trust_access_application.aramakisai_web_dev_workers_dev.id
+    cms_dev                        = cloudflare_zero_trust_access_application.cms_dev.id
     aramakisai_signage             = cloudflare_zero_trust_access_application.aramakisai_signage.id
     aramakisai_2025_wp_admin       = cloudflare_zero_trust_access_application.aramakisai_2025_wp_admin.id
   }
@@ -301,4 +315,72 @@ resource "cloudflare_zero_trust_access_policy" "allow_collector_signage_stats_se
   include {
     service_token = [cloudflare_zero_trust_access_service_token.collector_signage_stats.id]
   }
+}
+
+# ============================================================
+# Cloudflare Access: cms-dev プレビュー用 Service Token
+#
+# プレビュー・dev の Worker がサーバー側でステージング CMS を取得するためのトークン。
+# 値は Secret Manager へ書き込み、web の CI が読む。
+# ============================================================
+
+resource "cloudflare_zero_trust_access_service_token" "cms_dev_preview" {
+  account_id           = var.cloudflare_account_id
+  name                 = "aramakisai-web cms-dev preview"
+  duration             = "8760h"
+  min_days_for_renewal = 30
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# local.access_applications の for_each には相乗りさせない
+# (人の allow_zitadel と non_identity は別ポリシーで、トークンを他アプリへ広げないため)
+resource "cloudflare_zero_trust_access_policy" "allow_cms_dev_preview_service_token" {
+  account_id     = var.cloudflare_account_id
+  application_id = cloudflare_zero_trust_access_application.cms_dev.id
+  name           = "Allow cms-dev Preview Service Token"
+  precedence     = 2
+  decision       = "non_identity"
+
+  include {
+    service_token = [cloudflare_zero_trust_access_service_token.cms_dev_preview.id]
+  }
+}
+
+# secret_data_wo は state に残らず差分も出ないため、トークンの作り直しは
+# secret_data_wo_version の変化で伝える。トークン ID から導いた整数を渡し、
+# 作り直しのたびに新しいバージョンを追加する
+resource "google_secret_manager_secret_version" "cms_dev_access" {
+  for_each = {
+    ci_CMS_DEV_ACCESS_CLIENT_ID     = cloudflare_zero_trust_access_service_token.cms_dev_preview.client_id
+    ci_CMS_DEV_ACCESS_CLIENT_SECRET = cloudflare_zero_trust_access_service_token.cms_dev_preview.client_secret
+  }
+
+  secret                 = google_secret_manager_secret.this[each.key].id
+  secret_data_wo         = each.value
+  secret_data_wo_version = parseint(substr(sha1(cloudflare_zero_trust_access_service_token.cms_dev_preview.id), 0, 7), 16)
+}
+
+resource "google_secret_manager_secret_version" "signage_notify_access" {
+  for_each = {
+    prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_ID     = cloudflare_zero_trust_access_service_token.signage_notify.client_id
+    prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET = cloudflare_zero_trust_access_service_token.signage_notify.client_secret
+  }
+
+  secret                 = google_secret_manager_secret.this[each.key].id
+  secret_data_wo         = each.value
+  secret_data_wo_version = parseint(substr(sha1(cloudflare_zero_trust_access_service_token.signage_notify.id), 0, 7), 16)
+}
+
+resource "google_secret_manager_secret_version" "e2e_ci_access" {
+  for_each = {
+    ci_CF_ACCESS_CLIENT_ID     = cloudflare_zero_trust_access_service_token.e2e_ci.client_id
+    ci_CF_ACCESS_CLIENT_SECRET = cloudflare_zero_trust_access_service_token.e2e_ci.client_secret
+  }
+
+  secret                 = google_secret_manager_secret.this[each.key].id
+  secret_data_wo         = each.value
+  secret_data_wo_version = parseint(substr(sha1(cloudflare_zero_trust_access_service_token.e2e_ci.id), 0, 7), 16)
 }

@@ -411,12 +411,26 @@ flowchart TB
 |--------|------|-----------------------------------|--------|
 | `cms-prod-deploy` | web `cms-ci.yml` の本番デプロイ | `job_workflow_ref == 'aramakisai/aramakisai-web/.github/workflows/cms-ci.yml@refs/heads/main'`、`ref == 'refs/heads/main'`、`event_name in ['push','workflow_dispatch']` | `cms-prod-deployer` を impersonate |
 | `cms-staging-deploy` | web `cms-ci.yml` の PR デプロイ | `job_workflow_ref.startsWith('aramakisai/aramakisai-web/.github/workflows/cms-ci.yml@')`、`event_name == 'pull_request'` | `cms-staging-deployer` を impersonate |
-| `web-ci` | web の CI が読むシークレット | `job_workflow_ref` が棚卸しで確定したワークフローのいずれかで始まる | 各シークレットに direct で `secretAccessor`(`ci_*` のみ) |
+| `web-ci` | web の CI のうち main で動くもの(`frontend-ci.yml` の本番デプロイ、`bus-timetable-update.yml`) | `job_workflow_ref` が `aramakisai/aramakisai-web/.github/workflows/frontend-ci.yml@refs/heads/main` か `.../bus-timetable-update.yml@refs/heads/main` に一致、`ref == 'refs/heads/main'`、`event_name in ['push','schedule','workflow_dispatch']` | 各シークレットに direct で `secretAccessor`(`ci_*` のうち本番の値) |
+| `web-ci-pr` | web `frontend-ci.yml` の PR(プレビュー・e2e)と dev への push(dev のデプロイ) | `job_workflow_ref.startsWith('aramakisai/aramakisai-web/.github/workflows/frontend-ci.yml@')`、`event_name == 'pull_request'`、または `ref == 'refs/heads/dev'` かつ `event_name == 'push'` | 各シークレットに direct で `secretAccessor`(`ci_*` のうちプレビュー・dev が使う値) |
 | `cms-db-export` | infra `cms-db-export.yml` | `job_workflow_ref == '...aramakisai-infra/.github/workflows/cms-db-export.yml@refs/heads/main'`、`event_name in ['schedule','workflow_dispatch']` | `cms-db-export` を impersonate |
 | `cms-staging-refresh` | infra `cms-staging-refresh.yml` | 同様に main 上のファイルに限定、`event_name == 'workflow_dispatch'`、`environment == 'cms-staging-refresh'` | `cms-staging-refresh` を impersonate |
 
 - Cloud Run は WIF の direct resource access に非対応のため、デプロイは SA の impersonation を使う。
 - `cms-staging-deploy` は PR の版の `cms-ci.yml` で動くため、PR の作成者はこのプールの権限の範囲で任意の操作ができる。その範囲がステージングに限られることで 12.9 を満たす。
+- `web-ci-pr` も PR の版の `frontend-ci.yml` で動き、dev はレビューなしで push できるため、書き込み権限を持つ人はこのプールで読める値を取り出せる。本番の値だけを `web-ci`(main のみ)に分けて PR から外す。`web-ci-pr` で読める値と理由:
+
+  | シークレット | 理由 |
+  |--------------|------|
+  | `ci_CLOUDFLARE_API_TOKEN` | プレビュー・dev のデプロイ(wrangler)。下記の web CI 専用トークン |
+  | `ci_STAMP_SIGNING_SECRET_STAGING` | プレビュー・dev の Worker の secret |
+  | `ci_CF_ACCESS_CLIENT_ID`・`ci_CF_ACCESS_CLIENT_SECRET` | e2e がプレビューの Access を通る |
+  | `ci_CMS_DEV_ACCESS_CLIENT_ID`・`ci_CMS_DEV_ACCESS_CLIENT_SECRET` | プレビュー・dev の Worker がステージング CMS を取得する(FrontendStagingAccess) |
+  | `ci_STAFF_OIDC_CLIENT_SECRET` | dev のデプロイが本番と同じ値を Worker の secret に渡している(現行の web の構成) |
+
+  `web-ci` だけが読む値: `ci_STAMP_SIGNING_SECRET`(本番)、`ci_GH_APP_ID`・`ci_GH_APP_PRIVATE_KEY`。`ci_CLOUDFLARE_API_TOKEN`・`ci_STAFF_OIDC_CLIENT_SECRET` は両方のプールが読む。
+- 残るリスク: PR のプレビューは本番の Worker `aramakisai-web` にバージョンをアップロードする(現行の web の構成)ため、`ci_CLOUDFLARE_API_TOKEN` は本番の Worker の Editor を含み、PR から本番の Worker を差し替える余地が残る。プレビュー用の Worker を分けるのは web の構成変更で、本 spec の範囲外。
+- `ci_CLOUDFLARE_API_TOKEN` は Terraform 用の `tf_CLOUDFLARE_API_TOKEN` と別の、web の CI 専用に新しく発行するトークンにする。権限は web が使う各 Worker への Workers Editor(Worker 単位のスコープ)、D1 の Edit、`aramakisai.com` ゾーンの Workers Routes の Edit、static archive 用 R2 バケットへの Workers R2 Storage の Edit(デプロイが `wrangler r2 object get/put/delete --remote` でこのバケットを読み書きするため。バケット単位に絞れる場合は絞る)。D1 をデータベース単位に絞れる場合は、dev と本番の 2 つのデータベースに絞る。これで Cloudflare の全設定を変更できる Terraform 用のトークンは web の CI から外れる。
 
 **Contracts**: API [x]
 
@@ -500,7 +514,23 @@ flowchart TB
 **Responsibilities & Constraints**
 - シークレット ID は `<scope>_<KEY>`。scope は `prod`(本番 CMS の実行時)・`staging`(ステージング CMS)・`ci`(GitHub Actions)・`tf`(Terraform の実行)・`ops`(手元の運用作業・旧基盤からの持ち越し)。KEY は Infisical のキー名を引き継ぐ。replication は user-managed の asia-northeast1。
 - 器(`google_secret_manager_secret`)は `gcp_secrets.tf` の `for_each` 一覧で定義し、この一覧を 5.1 の「Secret Manager へ移す」分類の記録とする。値は Terraform に書かない。人が持つ値は運用者が `gcloud secrets versions add --data-file=-` で登録する。
-- 読み取り権限はシークレット単位で、使う SA(または `web-ci` プール)と運用者グループ(`roles/owner`)だけ(5.10)。
+- 読み取り権限はシークレット単位で、使う SA(または `web-ci`・`web-ci-pr` プール)と運用者グループ(`roles/owner`)だけ(5.10)。
+- Infisical に無く、本 spec で新しく値を作る器:
+
+  | ID | 値 | 読む主体 |
+  |----|----|----------|
+  | `prod_S3_ACCESS_KEY_ID`・`prod_S3_SECRET_ACCESS_KEY` | 本番メディアの R2 キー | `cms-prod-runtime` |
+  | `staging_S3_ACCESS_KEY_ID`・`staging_S3_SECRET_ACCESS_KEY` | ステージングメディアの R2 キー | `cms-staging-runtime` |
+  | `staging_PAYLOAD_SECRET` | ステージング CMS 用に新しく生成する | `cms-staging-runtime`・`cms-staging-migrator` |
+  | `ops_EXPORT_S3_ACCESS_KEY_ID`・`ops_EXPORT_S3_SECRET_ACCESS_KEY` | エクスポート用の R2 キー | `cms-db-export` |
+  | `ops_REFRESH_PROD_MEDIA_S3_ACCESS_KEY_ID`・`ops_REFRESH_PROD_MEDIA_S3_SECRET_ACCESS_KEY` | 更新用の本番メディア R2 キー(Object Read only) | `cms-staging-refresh` |
+  | `ops_REFRESH_STAGING_MEDIA_S3_ACCESS_KEY_ID`・`ops_REFRESH_STAGING_MEDIA_S3_SECRET_ACCESS_KEY` | 更新用のステージングメディア R2 キー | `cms-staging-refresh` |
+  | `ci_CLOUDFLARE_API_TOKEN` | web の CI 専用の Cloudflare トークン(IdentityFederation) | `web-ci`・`web-ci-pr` |
+  | `ci_CMS_DEV_ACCESS_CLIENT_ID`・`ci_CMS_DEV_ACCESS_CLIENT_SECRET` | Terraform が書く(下記) | `web-ci-pr` |
+
+- Infisical のキー名から ID を決めるときの例外: `STAMP_SIGNING_SECRET` は prod と staging で値が異なるため、prod を `ci_STAMP_SIGNING_SECRET`、staging を `ci_STAMP_SIGNING_SECRET_STAGING` にする。
+- 本番 CMS が今使っているログインの値(`CMS_PROD_OIDC_CLIENT_ID`・`CMS_PROD_OIDC_CLIENT_SECRET`、CMS の env 名は `AUTHENTIK_CLIENT_ID`・`AUTHENTIK_CLIENT_SECRET`)は、`prod_CMS_PROD_OIDC_CLIENT_ID`・`prod_CMS_PROD_OIDC_CLIENT_SECRET` へそのまま引き継ぎ、`cms-prod-runtime` が読む。
+- ステージング CMS には purge・サイネージ通知・SMTP の値を渡さない。CMS は未設定のとき purge と通知を行わず警告をログに出し、招待メールは送信失敗として扱う。
 - Terraform が生成する値(`cms-dev` のプレビュー用 Access サービストークン等)は `google_secret_manager_secret_version` の `secret_data_wo` で書く(5.7)。値は生成元リソースの state には残る(現行と同じ)。
 - Cloud Run への受け渡しは secret env の version `latest`。env はインスタンス起動時に解決されるため、更新後に起動するインスタンスと次のデプロイ以降が新しい値を使う(5.11)。公式はバージョン固定を推奨しているが、固定するとローテーションのたびに Terraform の変更が要るため `latest` を選ぶ。
 
@@ -673,7 +703,7 @@ interface CmsStagingGuardEnv {
 **Contracts**: API [x]
 
 #### FrontendStagingAccess(aramakisai-web との契約)
-- プレビュー(`*.workers.dev`)と dev の Worker は、ビルド時の CMS の URL を `https://cms-dev.aramakisai.com` にし、サーバー側の取得にサービストークンのヘッダを付ける(12.5・12.13)。値は `web-ci` プールで SecretStore から取得し、`--secrets-file` で Worker の secret に渡す。
+- プレビュー(`*.workers.dev`)と dev の Worker は、ビルド時の CMS の URL を `https://cms-dev.aramakisai.com` にし、サーバー側の取得にサービストークンのヘッダを付ける(12.5・12.13)。値は `web-ci-pr` プールで SecretStore から取得し、`--secrets-file` で Worker の secret に渡す。
 - ブラウザからのメディア表示(12.14)は V-2 の結果で決める。
   - 表示できる場合: 現行どおり CMS の URL を `<img>` に出す。
   - 表示できない場合: frontend の Worker が同一オリジンのパスでメディアを中継し、サーバー側でサービストークンを付けて cms-dev から取得する(web の実装)。Access の bypass で `/api/media/` を公開する案は 12.12 に反するため採らない。
