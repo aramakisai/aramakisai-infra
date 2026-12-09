@@ -5,3 +5,18 @@ resource "cloudflare_r2_bucket" "aramakisai_web_cache" {
   name       = "aramakisai-web-cache"
   location   = "APAC"
 }
+
+# 公開アクセスと r2.dev は有効化しない (provider 4.x ではバケットの既定が非公開)。
+# S3 互換キーとエクスポート用バケットのライフサイクルルールはダッシュボードで設定する。
+resource "cloudflare_r2_bucket" "cms" {
+  for_each = toset([
+    "aramakisai-cms-media",
+    "aramakisai-cms-media-staging",
+    "aramakisai-cms-db-exports",
+    "aramakisai-web-archive",
+  ])
+
+  account_id = var.cloudflare_account_id
+  name       = each.key
+  location   = "APAC"
+}
