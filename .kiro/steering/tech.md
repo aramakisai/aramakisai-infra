@@ -126,6 +126,12 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 - ローテーション: ダッシュボードで再発行 → `gcloud secrets versions add <ID> --data-file=-` で新しいバージョンを登録 → 旧トークンを削除。
 - ライフサイクルルール: `aramakisai-cms-db-exports` に `delete-after-30d` (prefix なし、作成から 30 日で削除) を設定している。30 日は仮の値。cloudflare provider 4.x にはライフサイクルのリソースが無いため、ダッシュボードで設定する。既定の Multipart Abort ルールはそのまま。
 
+### web の CI 専用 Cloudflare トークン
+
+- 名前 `aramakisai-web-ci`。権限は Workers Scripts Write・D1 Write・Workers R2 Storage Write がアカウント単位、Workers Routes Write が zone `aramakisai.com` 単位。
+- Worker 単位と D1 の DB 単位は、API トークンの resource キーの形式が公開されておらず指定できなかった。
+- R2 は、wrangler が使うアカウント API の objects エンドポイントがバケット単位のスコープでは 403 になるため、アカウント単位にした。
+
 ### Terraform の出力パラメータと外部連携
 - **healthchecksio_mailserver_backup_ping_url**: mailserver バックアップの生存確認用。Infisical の `HEALTHCHECKS_MAILSERVER_BACKUP_PING_URL` へ反映。
 - **netdata_room_id**: Netdata Cloud aramakisai-prod Room ID。Infisical の `NETDATA_CLAIM_ROOMS` へ反映し、エージェントの Claim に使用。
