@@ -47,6 +47,11 @@ locals {
     tf_TF_VAR_uptimerobot_api_key             = []
     tf_TF_VAR_zitadel_cf_access_client_id     = []
     tf_TF_VAR_zitadel_cf_access_client_secret = []
+    tf_TF_VAR_cloudflare_account_id           = []
+    tf_TF_VAR_cloudflare_zone_id              = []
+    tf_TF_VAR_ssh_public_key                  = []
+    tf_TF_VAR_ci_ssh_public_key               = []
+    tf_TF_VAR_netdata_space_id                = []
   }
 
   secret_readers = merge([

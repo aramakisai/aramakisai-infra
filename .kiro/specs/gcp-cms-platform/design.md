@@ -544,6 +544,7 @@ flowchart TB
 
 - provider の認証値(Cloudflare・hcloud・Tailscale・UptimeRobot・Healthchecks.io・Netdata)は ephemeral の `google_secret_manager_secret_version` で読み、provider ブロックへ渡す。state に残らない。
 - リソースの引数に要る値(Access の IdP のクライアントシークレット等、現行の `TF_VAR_*`)は data source で読む。state に残るのは現行の変数と同じ。
+- 既定値を持たず公開リポジトリに書かない非機密の入力(`cloudflare_account_id`・`cloudflare_zone_id`・`ssh_public_key`・`ci_ssh_public_key`・`netdata_space_id`)も、同じく `tf_TF_VAR_<name>` の器に置いて data source で読む。器は gcp_secrets.tf の一覧に加え、値の登録は SecretStore の他の値と同じ手順で行う。
 - 運用者は `gcloud auth application-default login` のあと `terraform plan/apply` を実行する。`infisical run` は使わない。HCP Terraform のワークスペースは state の保存だけに使う。
 
 **Contracts**: State [x]
