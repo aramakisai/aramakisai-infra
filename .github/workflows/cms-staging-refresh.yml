@@ -1,0 +1,141 @@
+name: CMS Staging Refresh
+
+on:
+  workflow_dispatch:
+
+# actions: read は Environment の保護ルール検査、id-token: write は GCP の Workload Identity に必要
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: cms-staging-refresh
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: aramakisai-home-page
+  SQL_INSTANCE: aramakisai-home-page:asia-northeast1:cms
+  REFRESH_SA: cms-staging-refresh
+  # IAM DB ユーザー名は SA のメールから .gserviceaccount.com を除いたもの
+  PGUSER: cms-staging-refresh@aramakisai-home-page.iam # confidential:allow
+  STAGING_MIGRATOR: cms-staging-migrator@aramakisai-home-page.iam # confidential:allow
+  PGHOST: 127.0.0.1
+  PGPORT: "5432"
+  # Auth Proxy までの通信はローカルで、Cloud SQL との間の TLS は Proxy が張る
+  PGSSLMODE: disable
+  PROXY_VERSION: v2.28.2
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # main 以外のブランチのワークフロー定義でステージング更新を起動させない
+    if: github.ref == 'refs/heads/main'
+    # 承認されるまでジョブは開始されない。WIF の condition もこの Environment を要求する
+    environment: cms-staging-refresh
+
+    steps:
+      # 承認待ちの間に main が進んでも、承認後の main の mask.sql を使う
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+
+      # Environment が未作成だと GitHub が承認なしで自動作成して実行を許してしまうため、保護設定を満たさなければ失敗させる
+      - name: Verify environment protection
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/verify-environment-protection.sh cms-staging-refresh
+
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/cms-staging-refresh/providers/github
+          service_account: ${{ env.REFRESH_SA }}@${{ env.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3
+        with:
+          secrets: |-
+            PROD_KEY_ID:${{ env.GCP_PROJECT_ID }}/ops_REFRESH_PROD_MEDIA_S3_ACCESS_KEY_ID
+            PROD_KEY_SECRET:${{ env.GCP_PROJECT_ID }}/ops_REFRESH_PROD_MEDIA_S3_SECRET_ACCESS_KEY
+            STAGING_KEY_ID:${{ env.GCP_PROJECT_ID }}/ops_REFRESH_STAGING_MEDIA_S3_ACCESS_KEY_ID
+            STAGING_KEY_SECRET:${{ env.GCP_PROJECT_ID }}/ops_REFRESH_STAGING_MEDIA_S3_SECRET_ACCESS_KEY
+
+      # Cloud SQL は PostgreSQL 16。クライアントが古いと pg_dump が拒否するため版を表示して確認できるようにする
+      - name: Install tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
+          psql --version
+          pg_dump --version
+          curl -fsSL -o cloud-sql-proxy \
+            "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${PROXY_VERSION}/cloud-sql-proxy.linux.amd64"
+          chmod +x cloud-sql-proxy
+
+      # auth が書いた ADC (impersonate 済みの refresh SA) で Cloud SQL に IAM 認証する。--quiet で接続情報をログに出さない
+      - id: proxy
+        name: Start Auth Proxy
+        run: |
+          set -euo pipefail
+          "${RUNNER_TEMP}/cloud-sql-proxy" --quiet --auto-iam-authn --address 127.0.0.1 --port "${PGPORT}" "${SQL_INSTANCE}" &
+          for _ in $(seq 1 30); do
+            pg_isready -q -d payload_refresh && exit 0
+            sleep 1
+          done
+          echo "::error::Auth Proxy に接続できません"
+          exit 1
+
+      - name: Reset payload_refresh and restore production
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c client_min_messages=warning'
+          psql -q -v ON_ERROR_STOP=1 -d payload_refresh \
+            -c 'DROP SCHEMA IF EXISTS public CASCADE' -c 'CREATE SCHEMA public'
+          pg_dump -d payload --format=custom --no-owner --no-privileges -f "${RUNNER_TEMP}/prod.dump"
+          pg_restore -d payload_refresh --no-owner --no-privileges --exit-on-error "${RUNNER_TEMP}/prod.dump"
+          rm -f "${RUNNER_TEMP}/prod.dump"
+
+      - name: Mask users
+        run: psql -1 -q -v ON_ERROR_STOP=1 -d payload_refresh -f scripts/cms-db/mask.sql
+
+      # refresh SA は staging migrator ロールに所属するため、SET ROLE で staging の owner として作り直す
+      - name: Recreate payload_staging and restore masked data
+        run: |
+          set -euo pipefail
+          export PGOPTIONS='-c client_min_messages=warning'
+          pg_dump -d payload_refresh --format=custom --no-owner --no-privileges -f "${RUNNER_TEMP}/masked.dump"
+          psql -q -v ON_ERROR_STOP=1 -d payload_staging \
+            -c "SET ROLE \"${STAGING_MIGRATOR}\"" \
+            -c 'DROP SCHEMA IF EXISTS public CASCADE' -c 'CREATE SCHEMA public'
+          pg_restore -d payload_staging --no-owner --no-privileges --exit-on-error \
+            --role="${STAGING_MIGRATOR}" "${RUNNER_TEMP}/masked.dump"
+          rm -f "${RUNNER_TEMP}/masked.dump"
+
+      # sync は転送先にだけあるオブジェクトを消す。ファイル名はログに出さない (-q)
+      - name: Sync media from production to staging
+        env:
+          RCLONE_CONFIG_SRC_TYPE: s3
+          RCLONE_CONFIG_SRC_PROVIDER: Cloudflare
+          RCLONE_CONFIG_SRC_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_SRC_ACCESS_KEY_ID: ${{ steps.secrets.outputs.PROD_KEY_ID }}
+          RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY: ${{ steps.secrets.outputs.PROD_KEY_SECRET }}
+          RCLONE_CONFIG_DST_TYPE: s3
+          RCLONE_CONFIG_DST_PROVIDER: Cloudflare
+          RCLONE_CONFIG_DST_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_DST_ACCESS_KEY_ID: ${{ steps.secrets.outputs.STAGING_KEY_ID }}
+          RCLONE_CONFIG_DST_SECRET_ACCESS_KEY: ${{ steps.secrets.outputs.STAGING_KEY_SECRET }}
+        run: |
+          rclone sync -q --s3-no-check-bucket \
+            SRC:aramakisai-cms-media/payload-uploads DST:aramakisai-cms-media-staging/payload-uploads
+
+      # 成否にかかわらずマスク前のデータを payload_refresh と runner の一時領域に残さない
+      - name: Empty payload_refresh
+        if: always() && steps.proxy.conclusion != 'skipped'
+        run: |
+          set -euo pipefail
+          rm -f "${RUNNER_TEMP}/prod.dump" "${RUNNER_TEMP}/masked.dump"
+          psql -q -v ON_ERROR_STOP=1 -d payload_refresh \
+            -c 'DROP SCHEMA IF EXISTS public CASCADE' -c 'CREATE SCHEMA public'
