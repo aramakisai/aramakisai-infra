@@ -1,0 +1,97 @@
+name: CMS DB Export
+
+# payload DB を pg_dump (custom 形式) で R2 に保管する。WIF の condition が main 上のこのファイルに限定している。
+on:
+  schedule:
+    # 仮: JST 04:00 (UTC 19:00)。時刻は運用しながら決める
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: cms-db-export
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  GCP_PROJECT: aramakisai-home-page
+  SQL_INSTANCE: aramakisai-home-page:asia-northeast1:cms
+  DB_NAME: payload
+  DB_USER: cms-db-export@aramakisai-home-page.iam # confidential:allow
+  EXPORT_BUCKET: aramakisai-cms-db-exports
+  PROXY_VERSION: v2.28.2
+  PROXY_SHA256: e7270ee200aa080fe75f435bc2ccea45b018b5a68c9540f4e8c4b312e767cf48
+
+jobs:
+  export:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - id: gcp-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/${{ secrets.CMS_GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/cms-db-export/providers/github
+          service_account: cms-db-export@aramakisai-home-page.iam.gserviceaccount.com # confidential:allow
+
+      - id: secrets
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
+        with:
+          secrets: |-
+            access_key_id:${{ env.GCP_PROJECT }}/ops_EXPORT_S3_ACCESS_KEY_ID
+            secret_access_key:${{ env.GCP_PROJECT }}/ops_EXPORT_S3_SECRET_ACCESS_KEY
+
+      - name: Install Cloud SQL Auth Proxy
+        run: |
+          set -euo pipefail
+          curl -sSfL -o cloud-sql-proxy "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${PROXY_VERSION}/cloud-sql-proxy.linux.amd64"
+          echo "${PROXY_SHA256}  cloud-sql-proxy" | sha256sum -c -
+          chmod +x cloud-sql-proxy
+
+      - name: Dump and upload
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.secrets.outputs.access_key_id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.secrets.outputs.secret_access_key }}
+          AWS_DEFAULT_REGION: auto
+          # R2 は aws-cli 2.23 以降の既定のチェックサム追加に対応していない
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: https://${{ secrets.CF_ACCOUNT_ID }}.r2.cloudflarestorage.com
+        run: |
+          set -euo pipefail
+
+          major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
+          if [ "${major}" -lt 16 ]; then
+            echo "::error::pg_dump のメジャーバージョンが 16 未満"
+            exit 1
+          fi
+
+          ./cloud-sql-proxy --auto-iam-authn --address 127.0.0.1 --port 5432 "${SQL_INSTANCE}" >proxy.log 2>&1 &
+          proxy_pid=$!
+          trap 'kill "${proxy_pid}" 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 30); do
+            pg_isready -q -h 127.0.0.1 -p 5432 && break
+            kill -0 "${proxy_pid}" 2>/dev/null || { echo "::error::Auth Proxy が終了した"; exit 1; }
+            sleep 1
+          done
+          pg_isready -q -h 127.0.0.1 -p 5432
+
+          key="payload/$(date -u +%Y%m%dT%H%M%SZ).dump"
+          # IAM DB 認証ではパスワードを使わない。Auth Proxy がトークンを差し込む
+          PGPASSWORD=unused pg_dump -h 127.0.0.1 -p 5432 -U "${DB_USER}" -d "${DB_NAME}" \
+            --format=custom --no-owner --no-privileges --file=export.dump
+
+          local_size="$(stat -c %s export.dump)"
+          [ "${local_size}" -gt 0 ]
+
+          aws s3 cp export.dump "s3://${EXPORT_BUCKET}/${key}" --endpoint-url "${R2_ENDPOINT}" --only-show-errors
+          remote_size="$(aws s3api head-object --bucket "${EXPORT_BUCKET}" --key "${key}" --endpoint-url "${R2_ENDPOINT}" --query ContentLength --output text)"
+          if [ "${remote_size}" != "${local_size}" ]; then
+            echo "::error::保管したオブジェクトのサイズが一致しない"
+            exit 1
+          fi
+          echo "保管: ${EXPORT_BUCKET}/${key} (${local_size} bytes)"
