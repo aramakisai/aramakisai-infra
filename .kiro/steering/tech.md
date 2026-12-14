@@ -100,6 +100,7 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
   - 残存リスク: main への悪意ある変更がレビューを通る、または管理者 bypass でマージされた場合、発行済みの不正証明書は有効期限まで失効できない。検知後にできるのは main の修正と binding の削除で、発行済み証明書を無効にできるのは client CA の forced rotation だけ (手順と戻し方は `.kiro/specs/kube-github-auth/design.md` の「client CA forced rotation の手順」)。write 権限保持者のアカウントが乗っ取られた場合は、その本人の binding の範囲で証明書を取得され得る
   - **レビューの扱い**: `kube-cert-issue.yml`・`kube-cert-validate.sh`・`kube-oidc.sh`・`kube-access/` の RBAC・`k3s-server` ロールの認証設定の変更は、cluster-admin 権限の変更と同じ扱いでレビューする
 - **Environment `dr-recovery`**: 承認者は team `infra` で、起動者本人の承認を認める (別メンバーの確認は保証しない)。管理者 bypass 無効・deployment branch は main のみ。`dr-recovery.yml` が実行時に `verify-environment-protection.sh` で required reviewers (1 件以上)・管理者 bypass 無効・main 限定を検査し、満たさなければ DR を開始しない (Environment が未作成だと GitHub が承認なしで自動作成するため)。team へのメンバー追加は手動 (Terraform 管理外)
+- **Environment `cms-staging-refresh`**: Terraform 管理外。承認者は team `infra`、管理者 bypass 無効・deployment branch は main のみ。`cms-staging-refresh.yml` が実行時に `verify-environment-protection.sh` で検査する
 - **再検証が必要になる条件**: 許可ワークフローの追加・改名、リポジトリ・組織の移転・改名、GitHub OIDC の claim 形式の変更、k3s アップグレード (signer 設定・匿名認証の既定値)、Environment の名前・保護設定・team 構成の変更、ノード名・`tls-san` の変更、Tailscale ACL の変更 (`tag:ci` から 6443・10250 への到達が前提で、ACL の変更は PR 差分でしか検知できない)
 
 ### CMS の purge 用 Cloudflare API トークン

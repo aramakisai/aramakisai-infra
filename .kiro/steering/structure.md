@@ -66,7 +66,7 @@ scripts/kube-login.sh                   ← `make kube-login` の実体 (コン�
 ### CMS の DB 運用 (gcp-cms-platform)
 **目的**: Cloud SQL 上の payload DB の初期化・手元接続・ステージング更新・定期エクスポート
 ```
-scripts/cms-db/bootstrap.sql              ← DB・ロールの初期化 SQL
+scripts/cms-db/bootstrap.sql              ← DB の owner 変更と CONNECT の整理 (ロールは terraform の google_sql_user が作る)
 scripts/cms-db/connect.sh                 ← 運用者の手元接続
 scripts/cms-db/mask.sql                   ← ステージング更新時の個人情報マスク
 .github/workflows/cms-staging-refresh.yml ← 本番 DB をマスクしてステージングへ複製 (Environment `cms-staging-refresh` の承認付き)

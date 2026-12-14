@@ -9,7 +9,16 @@
 ALTER DATABASE :"db" OWNER TO :"owner";
 REVOKE CONNECT, TEMPORARY ON DATABASE :"db" FROM PUBLIC;
 
--- connect_roles はカンマ区切り
-SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'db', r)
+-- connect_roles はカンマ区切り (前後の空白は除く)。owner と一覧以外の CONNECT は取り消す
+SELECT format('REVOKE CONNECT ON DATABASE %I FROM %I', :'db', r.rolname)
+FROM pg_database d
+CROSS JOIN LATERAL aclexplode(d.datacl) a
+JOIN pg_roles r ON r.oid = a.grantee
+WHERE d.datname = :'db' AND a.privilege_type = 'CONNECT'
+  AND r.rolname <> :'owner'
+  AND r.rolname NOT IN (SELECT btrim(x) FROM unnest(string_to_array(:'connect_roles', ',')) AS x)
+\gexec
+
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'db', btrim(r))
 FROM unnest(string_to_array(:'connect_roles', ',')) AS r
 \gexec
