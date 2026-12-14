@@ -25,6 +25,7 @@ env:
   # Auth Proxy までの通信はローカルで、Cloud SQL との間の TLS は Proxy が張る
   PGSSLMODE: disable
   PROXY_VERSION: v2.28.2
+  PROXY_SHA256: e7270ee200aa080fe75f435bc2ccea45b018b5a68c9540f4e8c4b312e767cf48
 
 jobs:
   refresh:
@@ -73,6 +74,7 @@ jobs:
           pg_dump --version
           curl -fsSL -o cloud-sql-proxy \
             "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${PROXY_VERSION}/cloud-sql-proxy.linux.amd64"
+          echo "${PROXY_SHA256}  cloud-sql-proxy" | sha256sum -c -
           chmod +x cloud-sql-proxy
 
       # auth が書いた ADC (impersonate 済みの refresh SA) で Cloud SQL に IAM 認証する。--quiet で接続情報をログに出さない
@@ -137,5 +139,13 @@ jobs:
         run: |
           set -euo pipefail
           rm -f "${RUNNER_TEMP}/prod.dump" "${RUNNER_TEMP}/masked.dump"
+          # 本体の途中で Proxy が死んでいても空にできるよう、接続できなければ起動し直す
+          if ! pg_isready -q -d payload_refresh; then
+            "${RUNNER_TEMP}/cloud-sql-proxy" --quiet --auto-iam-authn --address 127.0.0.1 --port "${PGPORT}" "${SQL_INSTANCE}" &
+            for _ in $(seq 1 30); do
+              pg_isready -q -d payload_refresh && break
+              sleep 1
+            done
+          fi
           psql -q -v ON_ERROR_STOP=1 -d payload_refresh \
             -c 'DROP SCHEMA IF EXISTS public CASCADE' -c 'CREATE SCHEMA public'
