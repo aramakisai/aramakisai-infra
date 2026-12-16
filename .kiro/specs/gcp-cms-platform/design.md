@@ -211,7 +211,8 @@ flowchart TB
     Check -->|match| Mask[Apply mask sql]
     Mask --> Copy[pg_dump payload_refresh then restore into payload_staging as staging owner]
     Copy --> Media[Sync R2 media prod to staging]
-    Media --> Clean[Empty payload_refresh]
+    Media --> Migrate[Run cms-staging-migrate job]
+    Migrate --> Clean[Empty payload_refresh]
     Clean --> Done[Done]
 ```
 - マスク前のデータが存在するのは `payload_refresh`(CONNECT はステージング更新用 SA と運用者グループだけ)と runner の一時領域だけで、ステージングの CMS・DB・バケットには入らない(12.8)。
@@ -756,8 +757,8 @@ interface CmsStagingGuardEnv {
 
 ##### Batch / Job Contract
 - Trigger: `workflow_dispatch` のみ。Environment `cms-staging-refresh`(reviewer は team `infra`、管理者 bypass 無効、main のみ)の承認後に始まる(12.6)。Environment は既存の `dr-recovery` と同じく GitHub の設定画面で手動で作り、Terraform 外の設定として tech.md に記載する。WIF の condition も同じ Environment を要求する。
-- 処理: フロー図「ステージング更新」のとおり。`payload_refresh` の `public` スキーマを作り直して本番を復元 → `mask.sql` → `pg_dump` → `payload_staging` の `public` スキーマを作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → `payload_refresh` を空にする。
-- マスク(12.7、`mask.sql`): `users` の `email` を ID から作る `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・パスワード再設定トークンを NULL に、外部 IdP の ID(現行 `authentik_sub`、S-2 で追加される列を含む)を NULL に置き換える。ログインセッションの表(`users_sessions` 等)は空にする。適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する(列の追加は Revalidation Trigger)。
+- 処理: フロー図「ステージング更新」のとおり。`payload_refresh` の `public` スキーマを作り直して本番を復元 → `mask.sql` → `pg_dump` → `payload_staging` の `public` スキーマを作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → 最後に `cms-staging-migrate` を実行し、スキーマ作り直しで消えた runtime の権限を migrate の GRANT で戻す → `payload_refresh` を空にする。
+- マスク(12.7、`mask.sql`): `users` の `email` を ID から作る `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・パスワード再設定トークンを NULL に、外部 IdP の ID(現行 `authentik_sub`、S-2 で追加される列を含む)を NULL に置き換える。`invite_error` は NULL にする(SMTP の失敗理由に宛先アドレスが含まれうるため)。ログインセッションの表(`users_sessions` 等)は空にする。適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する(列の追加は Revalidation Trigger)。
 - ステージング CMS は更新中も動いているが、`payload_staging` への書き込みは `pg_restore` の完了まで不完全になる。共有環境の利用者へ事前に告知する(Runbook)。
 - 失敗時: `payload_refresh` を空にする手順を必ず実行する。`payload_staging` が中途半端な場合は再実行で回復する。
 
@@ -769,7 +770,7 @@ interface CmsStagingGuardEnv {
 | Intent | 運用者が自身の GCP 権限だけで DB に入り、Google ログイン障害時も CMS を操作できる |
 | Requirements | 5.8, 11.1, 11.2, 11.3 |
 
-- `scripts/cms-db/connect.sh`: 運用者本人の `gcloud` 認証で Auth Proxy を `--auto-iam-authn` で起動し、IAM グループ認証のユーザー(本人のアカウント)で psql を開く。シークレットが要るスクリプトは `gcloud secrets versions access` で env に渡す(5.8)。
+- `scripts/cms-db/connect.sh`: 運用者本人の ADC (`gcloud auth application-default login`)で Auth Proxy を `--auto-iam-authn` で起動し、IAM グループ認証のユーザー(本人のアカウント)で psql を開く。シークレットが要るスクリプトは `gcloud secrets versions access` で env に渡す(5.8)。
 - Google ログイン障害時(11.2): 同じ経路で `payload` に入り、Runbook の SQL 手順で `users` のロール変更・アカウント作成を行う。運用者グループは owner ロール(`cms-prod-migrator`)に所属するため DML ができる。
 - 11.3: IAM グループ認証のログインは `cloudsql.instances.login` と DB 側のグループ登録が必要で、どちらも運用者グループにしか与えない。
 - 11.1: 実行委員の緊急用ローカルアカウントを作らず、`CMS_BREAKGLASS_*` 等の資格情報を保管しない。web の `docs/cms-operations.md` の緊急用アカウントの記述は 5.13 で置き換える。
