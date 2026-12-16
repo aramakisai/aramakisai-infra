@@ -30,6 +30,7 @@ UPDATE public.users SET
   salt = NULL,
   reset_password_token = NULL,
   reset_password_expiration = NULL,
-  authentik_sub = NULL;
+  authentik_sub = NULL,
+  invite_error = NULL;
 
 TRUNCATE public.users_sessions;
