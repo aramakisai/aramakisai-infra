@@ -185,20 +185,25 @@ provider "registry.terraform.io/tailscale/tailscale" {
 }
 
 provider "registry.terraform.io/uptimerobot/uptimerobot" {
-  version     = "1.12.0"
+  version     = "1.16.0"
   constraints = "~> 1.8"
   hashes = [
-    "h1:44m/iLvCPEctBFwshqG3Pomf7leTKyZ2//uuocVYbjc=",
-    "h1:nIvZS1Ubt1Rsk/BvjRSk0F++CwZPfNGmfjHInQd/Cow=",
-    "h1:sE7SG/mg2svdc69GFfCAS0Dci/VDQYnYZJaUZkC9TjM=",
-    "zh:0b5aebda79b11f4dc1b1fb3b1a964f05adf9b6dd9b24be6eadbe5a92f970da46",
-    "zh:2fc34a67cebc0c0566df6f4825895286532eb8563346d618ab3589bf3146b516",
-    "zh:72d25d208dbaa04f84e3f5311f8dfc16e5dffbd8548043e24315b658850aed59",
+    "h1:1aHEn018lEGc3t7CdayS6DL6TLq0Ch1VzY3YA7sYWWg=",
+    "h1:1qNw+//SSyvWUKgWyKpGlfci12a7uwMIZRPZ37aRij0=",
+    "h1:UWTVKOoLUiHZs+4qBOQaWuaezTmW0pwxyqndcWEZkRc=",
+    "h1:o7ihZ0oVvUaNMqqdlWJ/3y0DjqFnfANPAITTbKmZ+hY=",
+    "h1:sEbIHxYjbklba2aEmV/yXecx55Txt7Vj7USvgsSn7So=",
+    "h1:sZpEr4t0vdVK1u59XappOYhGSFQ9JtTtvX0kxIFSlts=",
+    "h1:xz/PxC0bqpPAG+9MHTOk5SCxc02M3CE756bSe6fPugU=",
+    "h1:zbyHJP4wMx7z9dcRlNmyUMghsVjPjBpaz7TW6Y1LXws=",
+    "zh:02595fdb2628402bf720265632da67b5d5a2dbb618f3254bc1f14c9a355d1a73",
+    "zh:04572ab4e5cf49870c27ba03817ffcdeb0d464d49d376e2001518caa25e8dc45",
+    "zh:16eeab09cd7931806695d9bfc4b9ff7dcd134f7bbc5da137f6d52eaf7cdf8caa",
     "zh:890df766e9b839623b1f0437355032a3c006226a6c200cd911e15ee1a9014e9f",
-    "zh:97555bce2cd1ce74b6e35bd549d1c67dc130419a13dd93df2a14492839cd2185",
-    "zh:cdd4b28515de6eb0a5aa0ccf3e48bc712d27bb3c8c8c3df83dc39450a67941a4",
-    "zh:e2af22771f78595c4a3f81e1d51dc9637a7e40a9e0149b9998bb493f1a965fee",
-    "zh:ecf51b51e6ddff60e1bf7f02552402d4a114e5347daa30f91db321069ac1a243",
-    "zh:f4183dcc7f872aef4bac55edb7064f7643240b6da4e9bc7b8451780acd416f65",
+    "zh:c82ebe6a2353649b58d98fc7072b176898ee20aef0917177c39447479112dee1",
+    "zh:d2b24cbe6276266085f0e2a2974eca934665d52f6d8109daffb4e03fa47e2550",
+    "zh:f17a1baf860302dfff8b33172ef97235305ad80957903d386821e2c6a02afd84",
+    "zh:f336d6ce0204d3ac55dbac67392b950972525d08046e6ef6c464bada385f5329",
+    "zh:fe4352b29979b36c1d10c376f45731a7c6c938f864cbcd48221e7cf7b6015987",
   ]
 }
