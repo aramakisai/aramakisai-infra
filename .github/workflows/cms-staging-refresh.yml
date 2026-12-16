@@ -15,6 +15,7 @@ concurrency:
 
 env:
   GCP_PROJECT_ID: aramakisai-home-page
+  GCP_REGION: asia-northeast1
   SQL_INSTANCE: aramakisai-home-page:asia-northeast1:cms
   REFRESH_SA: cms-staging-refresh
   # IAM DB ユーザー名は SA のメールから .gserviceaccount.com を除いたもの
@@ -121,17 +122,23 @@ jobs:
         env:
           RCLONE_CONFIG_SRC_TYPE: s3
           RCLONE_CONFIG_SRC_PROVIDER: Cloudflare
-          RCLONE_CONFIG_SRC_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_SRC_ENDPOINT: https://${{ secrets.CF_ACCOUNT_ID }}.r2.cloudflarestorage.com
           RCLONE_CONFIG_SRC_ACCESS_KEY_ID: ${{ steps.secrets.outputs.PROD_KEY_ID }}
           RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY: ${{ steps.secrets.outputs.PROD_KEY_SECRET }}
           RCLONE_CONFIG_DST_TYPE: s3
           RCLONE_CONFIG_DST_PROVIDER: Cloudflare
-          RCLONE_CONFIG_DST_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_DST_ENDPOINT: https://${{ secrets.CF_ACCOUNT_ID }}.r2.cloudflarestorage.com
           RCLONE_CONFIG_DST_ACCESS_KEY_ID: ${{ steps.secrets.outputs.STAGING_KEY_ID }}
           RCLONE_CONFIG_DST_SECRET_ACCESS_KEY: ${{ steps.secrets.outputs.STAGING_KEY_SECRET }}
         run: |
           rclone sync -q --s3-no-check-bucket \
             SRC:aramakisai-cms-media/payload-uploads DST:aramakisai-cms-media-staging/payload-uploads
+
+      # スキーマの作り直しで消えた staging runtime の権限 (USAGE・DEFAULT PRIVILEGES) は migrate ジョブの GRANT で戻す
+      - name: Run staging migrate job
+        run: |
+          gcloud run jobs execute cms-staging-migrate \
+            --region "${GCP_REGION}" --project "${GCP_PROJECT_ID}" --wait
 
       # 成否にかかわらずマスク前のデータを payload_refresh と runner の一時領域に残さない
       - name: Empty payload_refresh
