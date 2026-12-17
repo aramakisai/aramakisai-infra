@@ -80,3 +80,35 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "main" {
     }
   }
 }
+
+# ============================================================
+# 別サーバー (Coolify) 用 Tunnel
+#
+# 手作業で作成した aramakisai-server の置き換え。
+# K3s 用の main とは接続元が異なるため Tunnel を分ける
+# (同じトークンを使うと main 宛の通信がこのサーバーにも振り分けられる)。
+# ============================================================
+
+resource "cloudflare_zero_trust_tunnel_cloudflared" "server" {
+  account_id = var.cloudflare_account_id
+  name       = "aramakisai-server-v2"
+  secret     = base64encode(var.cf_server_tunnel_secret)
+}
+
+resource "cloudflare_zero_trust_tunnel_cloudflared_config" "server" {
+  account_id = var.cloudflare_account_id
+  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.server.id
+
+  config {
+    # Discord bot。Coolify の Traefik がホスト名を見てコンテナへ振り分ける
+    # cloudflared はホストに直接インストールして動かすため localhost で届く
+    ingress_rule {
+      hostname = "arachan-bot.aramakisai.com"
+      service  = "http://localhost:80"
+    }
+
+    ingress_rule {
+      service = "http_status:404"
+    }
+  }
+}

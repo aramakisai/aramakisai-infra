@@ -95,3 +95,9 @@ output "stamps_dev_d1_database_id" {
   description = "D1 aramakisai-stamps-dev の database_id (frontend/wrangler.toml の env.dev へ反映)"
   value       = cloudflare_d1_database.stamps_dev.id
 }
+
+output "server_tunnel_token" {
+  description = "別サーバー (Coolify) 用 Cloudflare Tunnel トークン (cloudflared 起動に必要 / 機密情報)"
+  value       = cloudflare_zero_trust_tunnel_cloudflared.server.tunnel_token
+  sensitive   = true
+}
