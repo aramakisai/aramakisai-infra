@@ -286,3 +286,9 @@ variable "gcp_operators_group" {
   type        = string
   default     = "system@aramakisai.com"
 }
+
+variable "cf_server_tunnel_secret" {
+  description = "別サーバー (Coolify) 用 Cloudflare Tunnel のシークレット (openssl rand -base64 32 で生成)"
+  type        = string
+  sensitive   = true
+}
