@@ -39,6 +39,7 @@ locals {
     tf_HCLOUD_TOKEN                           = []
     tf_TAILSCALE_OAUTH_CLIENT_ID              = []
     tf_TAILSCALE_OAUTH_CLIENT_SECRET          = []
+    tf_TF_VAR_cf_server_tunnel_secret         = []
     tf_TF_VAR_cf_tunnel_secret                = []
     tf_TF_VAR_healthchecksio_api_key          = []
     tf_TF_VAR_k3s_token                       = []

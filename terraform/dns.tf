@@ -362,3 +362,17 @@ resource "cloudflare_workers_domain" "karaage_order" {
   service     = "karaage-order"
   environment = "production"
 }
+
+# ============================================================
+# 別サーバー (Coolify) 用 Tunnel のホスト名
+# ============================================================
+
+# Discord bot。手作業で作成した既存レコードを terraform import で取り込んで切り替える
+resource "cloudflare_record" "arachan_bot" {
+  zone_id = var.cloudflare_zone_id
+  name    = "arachan-bot"
+  value   = "${cloudflare_zero_trust_tunnel_cloudflared.server.id}.cfargotunnel.com"
+  type    = "CNAME"
+  proxied = true
+  comment = "Discord bot (別サーバー用 Cloudflare Tunnel)"
+}

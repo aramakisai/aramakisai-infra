@@ -101,6 +101,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "server" {
 
   config {
     # Discord bot。Coolify の Traefik がホスト名を見てコンテナへ振り分ける
+    # cloudflared はホストに直接インストールして動かすため localhost で届く
     ingress_rule {
       hostname = "arachan-bot.aramakisai.com"
       service  = "http://localhost:80"
