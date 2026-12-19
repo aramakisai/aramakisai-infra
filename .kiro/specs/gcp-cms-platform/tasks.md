@@ -126,7 +126,7 @@
   - 完了状態: V-0 の判定結果と採った分岐が記録され、cms・cms-dev 以外のホストへの HTTP が 301 で HTTPS へ転送される
   - _Requirements: 6.3, 6.4_
 
-- [ ] 4.2 DB の bootstrap と運用者の手元接続を用意する
+- [x] 4.2 DB の bootstrap と運用者の手元接続を用意する
   - 運用者本人の `gcloud` 認証で Auth Proxy を `--auto-iam-authn` で起動し、IAM グループ認証のユーザーで psql を開く接続手段を用意する。シークレットが要るスクリプトは `gcloud secrets versions access` で env に渡す
   - bootstrap SQL: psql 変数(データベース名、owner、CONNECT 付与先、運用者グループ)で運用者グループのロールへ `SET ROLE` した後に `ALTER DATABASE ... OWNER TO`、`REVOKE CONNECT, TEMPORARY ... FROM PUBLIC`、`GRANT CONNECT ... TO` を行い、再実行で同じ状態に収束する
   - 完了状態: 運用者が Infisical を使わず自身の GCP 権限だけで `payload` に接続でき、bootstrap SQL を 2 回実行しても結果が変わらない
