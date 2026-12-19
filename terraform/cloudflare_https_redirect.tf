@@ -1,4 +1,5 @@
-# HTTP -> HTTPS の転送。cms・cms-dev はドメインマッピング (Google 側が HTTP を扱う) のため対象外。
+# HTTP -> HTTPS の転送。cms-dev はドメインマッピング (Google 側が HTTP を扱う) のため対象外。
+# cms は本番切替で DNS をドメインマッピングへ変えるまで旧 CMS を指すため、切替と同じ apply で除外に加える。
 # zone あたり http_request_dynamic_redirect フェーズの entrypoint ruleset は 1 つのみ。
 resource "cloudflare_ruleset" "https_redirect" {
   zone_id = local.tf_inputs.cloudflare_zone_id
@@ -7,10 +8,10 @@ resource "cloudflare_ruleset" "https_redirect" {
   phase   = "http_request_dynamic_redirect"
 
   rules {
-    description = "cms・cms-dev 以外の HTTP を HTTPS へ転送"
+    description = "cms-dev 以外の HTTP を HTTPS へ転送"
     action      = "redirect"
     enabled     = true
-    expression  = "not ssl and not (http.host in {\"cms.aramakisai.com\" \"cms-dev.aramakisai.com\"})"
+    expression  = "not ssl and http.host ne \"cms-dev.aramakisai.com\""
 
     action_parameters {
       from_value {
