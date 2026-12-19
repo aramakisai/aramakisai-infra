@@ -143,7 +143,7 @@
   - _Requirements: 2.3, 3.4, 3.6, 12.10_
 
 - [ ] 4.4 ステージングの Cloud Run サービスと migrate ジョブを定義する
-  - `cms-staging`: SA `cms-staging-runtime`、min 0 / max 1(サービス単位)、1 vCPU / 512Mi、request-based 課金・startup CPU boost、probe(startup `/api/health` 5s×36、readiness 10s×6、liveness 10s×12)、ingress all・`invoker_iam_disabled = true`
+  - `cms-staging`: SA `cms-staging-runtime`、min 0 / max 1(サービス単位)、1 vCPU / 512Mi、request-based 課金・startup CPU boost、probe(startup `/api/health` 5s×36、readiness 10s×3、liveness 10s×12)、ingress all・`invoker_iam_disabled = true`
   - `cms-staging-migrate`: SA `cms-staging-migrator`、タスク 1・再試行 0・タイムアウト 15 分
   - シークレットは Secret Manager から secret env(version `latest`)で渡し、通常の env(`CMS_JOBS_AUTORUN=false` 等)と CmsRuntimeEnv の値(`DB_NAME = payload_staging`、`DB_POOL_MAX` 実行時 5・migrate 2、`S3_BUCKET = aramakisai-cms-media-staging` 等)を設定する
   - イメージ・ラベル `commit-sha`・`client`・`client_version`・`traffic` を `ignore_changes` にし、初回のイメージは GHCR public パッケージの main の最新 digest を変数で与える

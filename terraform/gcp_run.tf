@@ -95,7 +95,7 @@ resource "google_cloud_run_v2_service" "cms_staging" {
 
       readiness_probe {
         period_seconds    = 10
-        failure_threshold = 6
+        failure_threshold = 3
         timeout_seconds   = 5
         http_get {
           path = "/api/health"
