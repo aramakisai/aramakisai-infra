@@ -12,7 +12,7 @@
 # `terraform import cloudflare_ruleset.directus_assets_cache zone/<zone_id>/<ruleset_id>`
 # 済みのため resource 名は当時のまま残す (rename は再作成扱いになるため)。
 resource "cloudflare_ruleset" "directus_assets_cache" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "default" # zone phase entrypoint はダッシュボード作成時から name="default" 固定
   kind    = "zone"
   phase   = "http_request_cache_settings"
@@ -179,6 +179,6 @@ resource "cloudflare_ruleset" "directus_assets_cache" {
 # Smart Tiered Cache。アップストリームのデータセンターをゾーンごとに 1 つ自動選定し、
 # エッジからオリジンへの取得を集約する (Argo の有料 Tiered Caching とは別物で追加料金なし)。
 resource "cloudflare_tiered_cache" "smart" {
-  zone_id    = var.cloudflare_zone_id
+  zone_id    = local.tf_inputs.cloudflare_zone_id
   cache_type = "smart"
 }

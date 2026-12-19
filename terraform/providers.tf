@@ -41,7 +41,7 @@ terraform {
   }
 
   # HCP Terraform は state の保存だけに使う (ワークスペースは local 実行)。
-  # 認証情報は実行者の環境 (infisical run / ADC) から渡す。
+  # 認証情報は GCP Secret Manager (ADC) から読む。
   cloud {
     organization = "aramakisai"
     workspaces {
@@ -50,19 +50,34 @@ terraform {
   }
 }
 
-# 認証情報は環境変数から自動読み込み
-#   HCLOUD_TOKEN
-#   CLOUDFLARE_API_TOKEN
-#   TAILSCALE_OAUTH_CLIENT_ID
-#   TAILSCALE_OAUTH_CLIENT_SECRET
+# provider ブロックの ephemeral はリソースを参照できないため、プロジェクトとシークレット ID を直接指定する
+ephemeral "google_secret_manager_secret_version" "provider" {
+  for_each = toset([
+    "CLOUDFLARE_API_TOKEN",
+    "HCLOUD_TOKEN",
+    "TAILSCALE_OAUTH_CLIENT_ID",
+    "TAILSCALE_OAUTH_CLIENT_SECRET",
+    "TF_VAR_uptimerobot_api_key",
+    "TF_VAR_healthchecksio_api_key",
+    "TF_VAR_netdata_api_token",
+  ])
 
-provider "hcloud" {}
-
-provider "tailscale" {
-  # 環境変数 TAILSCALE_OAUTH_CLIENT_ID / TAILSCALE_OAUTH_CLIENT_SECRET から自動読み込み
+  project = var.gcp_project_id
+  secret  = "tf_${each.key}"
 }
 
-provider "cloudflare" {}
+provider "hcloud" {
+  token = ephemeral.google_secret_manager_secret_version.provider["HCLOUD_TOKEN"].secret_data
+}
+
+provider "tailscale" {
+  oauth_client_id     = ephemeral.google_secret_manager_secret_version.provider["TAILSCALE_OAUTH_CLIENT_ID"].secret_data
+  oauth_client_secret = ephemeral.google_secret_manager_secret_version.provider["TAILSCALE_OAUTH_CLIENT_SECRET"].secret_data
+}
+
+provider "cloudflare" {
+  api_token = ephemeral.google_secret_manager_secret_version.provider["CLOUDFLARE_API_TOKEN"].secret_data
+}
 
 provider "null" {}
 
@@ -70,7 +85,7 @@ provider "random" {}
 
 
 provider "uptimerobot" {
-  api_key = var.uptimerobot_api_key != "" ? var.uptimerobot_api_key : null
+  api_key = ephemeral.google_secret_manager_secret_version.provider["TF_VAR_uptimerobot_api_key"].secret_data
 }
 
 provider "google" {
@@ -78,9 +93,9 @@ provider "google" {
 }
 
 provider "healthchecksio" {
-  api_key = var.healthchecksio_api_key != "" ? var.healthchecksio_api_key : null
+  api_key = ephemeral.google_secret_manager_secret_version.provider["TF_VAR_healthchecksio_api_key"].secret_data
 }
 
 provider "netdata" {
-  auth_token = var.netdata_api_token != "" ? var.netdata_api_token : null
+  auth_token = ephemeral.google_secret_manager_secret_version.provider["TF_VAR_netdata_api_token"].secret_data
 }

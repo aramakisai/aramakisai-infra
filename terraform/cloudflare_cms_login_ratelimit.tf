@@ -4,7 +4,7 @@
 # 集計単位は IP。パスは 1 ルールに束ねて枠を節約する。
 # zone あたり http_ratelimit フェーズの entrypoint ruleset は 1 つのみ。
 resource "cloudflare_ruleset" "cms_login_ratelimit" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "default" # zone phase entrypoint の name は固定
   kind    = "zone"
   phase   = "http_ratelimit"

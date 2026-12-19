@@ -7,11 +7,11 @@
 # proxied にして Cloudflare のエッジでリダイレクトを返すため、宛先 IP は到達しない予約アドレスにする。
 import {
   to = cloudflare_record.www
-  id = "${var.cloudflare_zone_id}/4b07c415b6ed7074a8333020a9cdbf95"
+  id = "${local.tf_inputs.cloudflare_zone_id}/4b07c415b6ed7074a8333020a9cdbf95"
 }
 
 resource "cloudflare_record" "www" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "www"
   value   = "192.0.2.1"
   type    = "A"
@@ -20,7 +20,7 @@ resource "cloudflare_record" "www" {
 }
 
 resource "cloudflare_list" "www_redirect" {
-  account_id  = var.cloudflare_account_id
+  account_id  = local.tf_inputs.cloudflare_account_id
   name        = "www_redirect"
   kind        = "redirect"
   description = "www.aramakisai.com -> https://aramakisai.com"

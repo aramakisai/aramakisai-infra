@@ -18,7 +18,7 @@ resource "tailscale_tailnet_key" "k3s_nodes" {
 # 現行 policy の取り込み時に差分を出さないよう、テンプレートはコメント含め原文のまま保つ。
 resource "tailscale_acl" "this" {
   acl = templatefile("${path.module}/tailscale-acl.hujson.tftpl", {
-    owner_email = var.tailscale_acl_owner_email
+    owner_email = local.tf_inputs.tailscale_acl_owner_email
   })
 }
 

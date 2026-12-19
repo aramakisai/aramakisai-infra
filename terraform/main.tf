@@ -11,7 +11,7 @@ locals {
 
 resource "hcloud_ssh_key" "default" {
   name       = "k3s-deploy-key"
-  public_key = var.ssh_public_key
+  public_key = local.tf_inputs.ssh_public_key
 
   labels = {
     project = "aramakisai"
@@ -21,7 +21,7 @@ resource "hcloud_ssh_key" "default" {
 
 resource "hcloud_ssh_key" "ci" {
   name       = "ci-deploy-key"
-  public_key = var.ci_ssh_public_key
+  public_key = local.tf_inputs.ci_ssh_public_key
 
   labels = {
     project = "aramakisai"

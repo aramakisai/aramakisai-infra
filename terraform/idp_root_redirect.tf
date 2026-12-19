@@ -2,7 +2,7 @@
 # ルート完全一致だけ Login v2 へ寄せ、ログイン後に dash へ遷移させる。
 # 規則は cloudflare_ruleset.cms_media_legacy_redirects に追加している (www_redirect.tf と同じ理由)。
 resource "cloudflare_list" "idp_root_redirect" {
-  account_id  = var.cloudflare_account_id
+  account_id  = local.tf_inputs.cloudflare_account_id
   name        = "idp_root_redirect"
   kind        = "redirect"
   description = "idp.aramakisai.com/ -> Login v2"

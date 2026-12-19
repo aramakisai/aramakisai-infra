@@ -24,7 +24,7 @@ locals {
 }
 
 resource "cloudflare_list" "cms_media_legacy_redirects" {
-  account_id  = var.cloudflare_account_id
+  account_id  = local.tf_inputs.cloudflare_account_id
   name        = "cms_media_legacy_redirects"
   kind        = "redirect"
   description = "移行前 Directus asset URL -> 移行後 Payload CMS media URL (payload-cms-migration task 5.4)"
@@ -48,7 +48,7 @@ resource "cloudflare_list" "cms_media_legacy_redirects" {
 }
 
 resource "cloudflare_ruleset" "cms_media_legacy_redirects" {
-  account_id = var.cloudflare_account_id
+  account_id = local.tf_inputs.cloudflare_account_id
   name       = "CMS media legacy URL bulk redirects"
   kind       = "root"
   phase      = "http_request_redirect"

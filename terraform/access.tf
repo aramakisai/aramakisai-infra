@@ -1,7 +1,7 @@
 # ============================================================
 # Cloudflare Access: Zitadel OIDC IdP 登録
 #
-# client_id/client_secretはvar.zitadel_cf_access_client_id/secretを参照する
+# client_id/client_secretはlocal.tf_inputs.zitadel_cf_access_client_id/secretを参照する
 # (ansible/roles/zitadel-bootstrap が cloudflare-access OIDC Applicationを作成し、
 # 発行されたclient_id/secretをInfisicalへ登録する。project/role/application管理が
 # Ansible側へ移ったため、authentik時代のauthentik_cf_client_id/secretと同じ
@@ -9,13 +9,13 @@
 # ============================================================
 
 resource "cloudflare_zero_trust_access_identity_provider" "zitadel" {
-  account_id = var.cloudflare_account_id
+  account_id = local.tf_inputs.cloudflare_account_id
   name       = "Zitadel"
   type       = "oidc"
 
   config {
-    client_id     = var.zitadel_cf_access_client_id
-    client_secret = var.zitadel_cf_access_client_secret
+    client_id     = local.tf_inputs.zitadel_cf_access_client_id
+    client_secret = local.tf_inputs.zitadel_cf_access_client_secret
 
     # Zitadel標準OIDCエンドポイント (v2 API、instance固定パス)
     auth_url  = "https://idp.aramakisai.com/oauth/v2/authorize"
@@ -43,7 +43,7 @@ resource "cloudflare_zero_trust_access_identity_provider" "zitadel" {
 # ============================================================
 
 resource "cloudflare_zero_trust_access_application" "aramakisai_web_workers_dev" {
-  account_id = var.cloudflare_account_id
+  account_id = local.tf_inputs.cloudflare_account_id
   name       = "aramakisai-web (workers.dev)"
   # wrangler versions upload が発行するPRプレビューURLはバージョンID由来の
   # ラベルがデプロイごとに変わるため、完全一致では捕捉できない。
@@ -63,7 +63,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_web_workers_dev"
 }
 
 resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev" {
-  account_id       = var.cloudflare_account_id
+  account_id       = local.tf_inputs.cloudflare_account_id
   name             = "aramakisai-web (dev)"
   domain           = "dev.aramakisai.com"
   type             = "self_hosted"
@@ -74,7 +74,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev" {
 }
 
 resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev_workers_dev" {
-  account_id       = var.cloudflare_account_id
+  account_id       = local.tf_inputs.cloudflare_account_id
   name             = "aramakisai-web-dev (workers.dev)"
   domain           = "aramakisai-web-dev.aramakisai.workers.dev"
   type             = "self_hosted"
@@ -87,7 +87,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev_workers_
 # ステージング CMS。Cloud Run のドメインマッピングには Cloudflare を経由しない到達経路があるため、
 # CMS 側でも Cf-Access-Jwt-Assertion を検証する (design の StagingAccessGuard)
 resource "cloudflare_zero_trust_access_application" "cms_dev" {
-  account_id       = var.cloudflare_account_id
+  account_id       = local.tf_inputs.cloudflare_account_id
   name             = "cms-dev"
   domain           = "cms-dev.aramakisai.com"
   type             = "self_hosted"
@@ -102,7 +102,7 @@ resource "cloudflare_zero_trust_access_application" "cms_dev" {
 # 端末はブラウザでログインし、セッションは上限の730hにして開催前日の再ログインで開催期間をまたぐ。
 # /api/signage/pin は /api/signage 配下のため同じアプリに含まれる
 resource "cloudflare_zero_trust_access_application" "aramakisai_signage" {
-  account_id       = var.cloudflare_account_id
+  account_id       = local.tf_inputs.cloudflare_account_id
   name             = "aramakisai-web (signage)"
   domain           = "aramakisai.com/signage"
   type             = "self_hosted"
@@ -126,7 +126,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_signage" {
 # collector のトークンを aramakisai_signage に許可すると notify・ws まで通るため分ける。
 # 宛先がより長い /api/signage/stats を持つ本アプリが優先されることは実測で確かめる
 resource "cloudflare_zero_trust_access_application" "aramakisai_signage_stats" {
-  account_id       = var.cloudflare_account_id
+  account_id       = local.tf_inputs.cloudflare_account_id
   name             = "aramakisai-web (signage stats)"
   domain           = "aramakisai.com/api/signage/stats"
   type             = "self_hosted"
@@ -144,7 +144,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_signage_stats" {
 # WAF は同パスの .php 遮断を除外している (cloudflare_waf_scanners.tf)。
 # destinations を使うと domain が自動では含まれない (API エラー 12130) ため、両方を明示列挙する
 resource "cloudflare_zero_trust_access_application" "aramakisai_2025_wp_admin" {
-  account_id       = var.cloudflare_account_id
+  account_id       = local.tf_inputs.cloudflare_account_id
   name             = "aramakisai-web (2025 wp-admin)"
   domain           = "aramakisai.com/2025/wp-admin"
   type             = "self_hosted"
@@ -182,7 +182,7 @@ locals {
 resource "cloudflare_zero_trust_access_policy" "allow_zitadel" {
   for_each = local.access_applications
 
-  account_id     = var.cloudflare_account_id
+  account_id     = local.tf_inputs.cloudflare_account_id
   application_id = each.value
   name           = "Allow via Zitadel"
   precedence     = 1
@@ -204,7 +204,7 @@ resource "cloudflare_zero_trust_access_policy" "allow_zitadel" {
 # ============================================================
 
 resource "cloudflare_zero_trust_access_service_token" "e2e_ci" {
-  account_id           = var.cloudflare_account_id
+  account_id           = local.tf_inputs.cloudflare_account_id
   name                 = "aramakisai-web E2E CI"
   duration             = "8760h"
   min_days_for_renewal = 30
@@ -226,7 +226,7 @@ resource "cloudflare_zero_trust_access_service_token" "e2e_ci" {
 # ============================================================
 
 resource "cloudflare_zero_trust_access_policy" "allow_e2e_service_token" {
-  account_id     = var.cloudflare_account_id
+  account_id     = local.tf_inputs.cloudflare_account_id
   application_id = cloudflare_zero_trust_access_application.aramakisai_web_workers_dev.id
   name           = "Allow E2E Service Token"
   precedence     = 2
@@ -247,7 +247,7 @@ resource "cloudflare_zero_trust_access_policy" "allow_e2e_service_token" {
 # ============================================================
 
 resource "cloudflare_zero_trust_access_service_token" "signage_notify" {
-  account_id           = var.cloudflare_account_id
+  account_id           = local.tf_inputs.cloudflare_account_id
   name                 = "aramakisai-web signage notify"
   duration             = "8760h"
   min_days_for_renewal = 30
@@ -261,7 +261,7 @@ resource "cloudflare_zero_trust_access_service_token" "signage_notify" {
 # aramakisai_signage (/api/signage 配下) のポリシーにトークンを入れると /api/signage 全体を
 # 通してしまうため、より具体的なパスのアプリで分離する (Access は最長一致のアプリを選ぶ)
 resource "cloudflare_zero_trust_access_application" "aramakisai_signage_notify" {
-  account_id       = var.cloudflare_account_id
+  account_id       = local.tf_inputs.cloudflare_account_id
   name             = "aramakisai-web (signage notify)"
   domain           = "aramakisai.com/api/signage/notify"
   type             = "self_hosted"
@@ -276,7 +276,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_signage_notify" 
 # local.access_applications の for_each には相乗りさせない
 # (他アプリへ意図せずバイパスが広がるのを避けるため)
 resource "cloudflare_zero_trust_access_policy" "allow_signage_notify_service_token" {
-  account_id     = var.cloudflare_account_id
+  account_id     = local.tf_inputs.cloudflare_account_id
   application_id = cloudflare_zero_trust_access_application.aramakisai_signage_notify.id
   name           = "Allow Signage Notify Service Token"
   precedence     = 1
@@ -294,7 +294,7 @@ resource "cloudflare_zero_trust_access_policy" "allow_signage_notify_service_tok
 # ============================================================
 
 resource "cloudflare_zero_trust_access_service_token" "collector_signage_stats" {
-  account_id           = var.cloudflare_account_id
+  account_id           = local.tf_inputs.cloudflare_account_id
   name                 = "aramakisai-web collector signage stats"
   duration             = "8760h"
   min_days_for_renewal = 30
@@ -306,7 +306,7 @@ resource "cloudflare_zero_trust_access_service_token" "collector_signage_stats" 
 
 # このアプリには allow_zitadel を付けない (人間のログインを通さずトークンだけを許可する)
 resource "cloudflare_zero_trust_access_policy" "allow_collector_signage_stats_service_token" {
-  account_id     = var.cloudflare_account_id
+  account_id     = local.tf_inputs.cloudflare_account_id
   application_id = cloudflare_zero_trust_access_application.aramakisai_signage_stats.id
   name           = "Allow Collector Signage Stats Service Token"
   precedence     = 1
@@ -325,7 +325,7 @@ resource "cloudflare_zero_trust_access_policy" "allow_collector_signage_stats_se
 # ============================================================
 
 resource "cloudflare_zero_trust_access_service_token" "cms_dev_preview" {
-  account_id           = var.cloudflare_account_id
+  account_id           = local.tf_inputs.cloudflare_account_id
   name                 = "aramakisai-web cms-dev preview"
   duration             = "8760h"
   min_days_for_renewal = 30
@@ -338,7 +338,7 @@ resource "cloudflare_zero_trust_access_service_token" "cms_dev_preview" {
 # local.access_applications の for_each には相乗りさせない
 # (人の allow_zitadel と non_identity は別ポリシーで、トークンを他アプリへ広げないため)
 resource "cloudflare_zero_trust_access_policy" "allow_cms_dev_preview_service_token" {
-  account_id     = var.cloudflare_account_id
+  account_id     = local.tf_inputs.cloudflare_account_id
   application_id = cloudflare_zero_trust_access_application.cms_dev.id
   name           = "Allow cms-dev Preview Service Token"
   precedence     = 2
