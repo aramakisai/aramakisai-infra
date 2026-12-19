@@ -159,6 +159,33 @@ resource "cloudflare_record" "spf" {
   comment = "SPF record"
 }
 
+# Google のドメイン所有確認 (Cloud Run ドメインマッピング用)。
+# cms-dev 等は CNAME で同名に TXT を置けないため、親ドメインの apex で確認する
+data "google_site_verification_token" "aramakisai_com" {
+  type                = "INET_DOMAIN"
+  identifier          = "aramakisai.com"
+  verification_method = "DNS_TXT"
+}
+
+resource "cloudflare_record" "google_site_verification" {
+  zone_id = local.tf_inputs.cloudflare_zone_id
+  name    = "@"
+  value   = data.google_site_verification_token.aramakisai_com.token
+  type    = "TXT"
+  proxied = false
+  comment = "Google Site Verification (Cloud Run ドメインマッピング)"
+}
+
+resource "google_site_verification_web_resource" "aramakisai_com" {
+  site {
+    type       = data.google_site_verification_token.aramakisai_com.type
+    identifier = data.google_site_verification_token.aramakisai_com.identifier
+  }
+  verification_method = data.google_site_verification_token.aramakisai_com.verification_method
+
+  depends_on = [cloudflare_record.google_site_verification]
+}
+
 # SPF (mail サブドメイン): mail.aramakisai.com 自体からの送信を許可
 resource "cloudflare_record" "spf_mail" {
   zone_id = local.tf_inputs.cloudflare_zone_id
@@ -376,4 +403,14 @@ resource "cloudflare_record" "arachan_bot" {
   proxied         = true
   allow_overwrite = true
   comment         = "Discord bot (別サーバー用 Cloudflare Tunnel)"
+}
+
+# Staging CMS (Cloud Run ドメインマッピング)
+resource "cloudflare_record" "cms_dev" {
+  zone_id = local.tf_inputs.cloudflare_zone_id
+  name    = "cms-dev"
+  value   = "ghs.googlehosted.com"
+  type    = "CNAME"
+  proxied = true
+  comment = "Staging CMS (Cloud Run ドメインマッピング)"
 }
