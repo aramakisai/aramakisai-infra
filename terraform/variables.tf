@@ -14,16 +14,6 @@ variable "hcloud_image" {
   default     = "debian-13"
 }
 
-variable "ssh_public_key" {
-  description = "ノードに登録する SSH 公開鍵 (cat ~/.ssh/id_ed25519.pub)"
-  type        = string
-}
-
-variable "ci_ssh_public_key" {
-  description = "GitHub Actions CI 専用の SSH 公開鍵 (k3s-upgrade/dr-recovery workflow用)"
-  type        = string
-}
-
 # ============================================================
 # Tailscale
 # ============================================================
@@ -48,32 +38,9 @@ variable "tailscale_api_key" {
   # 環境変数 TF_VAR_tailscale_api_key または TAILSCALE_API_KEY から設定
 }
 
-variable "tailscale_acl_owner_email" {
-  description = "tailnet policy の tagOwners に記載する個人アカウント (tag:aramakisai / tag:ci の owner)"
-  type        = string
-  sensitive   = true
-  # 公開リポジトリにメールアドレスを置かないため Infisical の TF_VAR_tailscale_acl_owner_email から注入する
-}
-
 # ============================================================
 # Cloudflare
 # ============================================================
-
-variable "cloudflare_zone_id" {
-  description = "aramakisai.com の Cloudflare Zone ID"
-  type        = string
-}
-
-variable "cloudflare_account_id" {
-  description = "Cloudflare アカウント ID"
-  type        = string
-}
-
-variable "cf_tunnel_secret" {
-  description = "Cloudflare Tunnel のシークレット (openssl rand -base64 32 で生成)"
-  type        = string
-  sensitive   = true
-}
 
 # ============================================================
 # Cloudflare Access × Authentik OIDC
@@ -94,17 +61,6 @@ variable "authentik_cf_client_secret" {
   sensitive   = true
   default     = ""
   # 同上
-}
-
-# ============================================================
-# K3s
-# ============================================================
-
-variable "k3s_token" {
-  description = "K3s クラスタ参加トークン (openssl rand -hex 32 で生成)"
-  type        = string
-  sensitive   = true
-  # 環境変数 TF_VAR_k3s_token で渡す
 }
 
 # ============================================================
@@ -214,50 +170,9 @@ variable "vaultwarden_rbac_sync_trigger_token" {
 # チキンエッグ問題の回避パターン)。初回applyはdefault=""のまま実行し、Ansible実行後に
 # HCP Terraformワークスペースへ設定して再applyする。
 
-variable "zitadel_cf_access_client_id" {
-  description = "Zitadel OIDC Client ID (Cloudflare Access IdP登録用、cloudflare-accessアプリ)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "zitadel_cf_access_client_secret" {
-  description = "Zitadel OIDC Client Secret (同上)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
 # ============================================================
 # Observability SaaS (UptimeRobot / Healthchecks.io / Netdata Cloud)
 # ============================================================
-
-variable "uptimerobot_api_key" {
-  description = "UptimeRobot API キー (UptimeRobot ダッシュボード → My Settings → API Settings で発行)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "healthchecksio_api_key" {
-  description = "Healthchecks.io API キー (Healthchecks.io → Settings → API Access で発行)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "netdata_api_token" {
-  description = "Netdata Cloud API トークン (scope:all、Netdata Cloud → Space Settings → API Tokens で発行)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "netdata_space_id" {
-  description = "Netdata Cloud Space ID (Netdata Cloud コンソールで作成済みの Space を指定)"
-  type        = string
-  default     = ""
-}
 
 # ============================================================
 # GCP (CMS 基盤)
@@ -285,10 +200,4 @@ variable "gcp_operators_group" {
   description = "運用者グループのメールアドレス (roles/owner と Cloud SQL の DB ユーザー)"
   type        = string
   default     = "system@aramakisai.com"
-}
-
-variable "cf_server_tunnel_secret" {
-  description = "別サーバー (Coolify) 用 Cloudflare Tunnel のシークレット (openssl rand -base64 32 で生成)"
-  type        = string
-  sensitive   = true
 }

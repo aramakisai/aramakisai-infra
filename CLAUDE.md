@@ -14,14 +14,17 @@ Terraform で Hetzner Cloud・Cloudflare・Tailscale を管理し、Ansible で 
 
 ### 1. Terraform (IaC)
 ```bash
+# 認証 (provider の認証値と一部の入力は GCP Secret Manager から読む)
+gcloud auth application-default login
+
 # 初期化
 cd terraform && terraform init
 
-# 差分確認 (Infisical経由で環境変数を注入)
-infisical run --env=prod -- terraform plan
+# 差分確認
+terraform plan
 
 # 適用
-infisical run --env=prod -- terraform apply
+terraform apply
 ```
 
 **既知の差分 (異常ではない):** `tailscale_tailnet_key.k3s_nodes` は `expiry = 3600`
@@ -93,7 +96,7 @@ kube-apiserver への権限はすべて `gitops/manifests/prod/kube-access/` の
 
 ### Tailscale ACL
 
-tailnet policy の正本は `terraform/tailscale-acl.hujson.tftpl`。Admin console で直接編集せず、tftpl を PR で変更し、マージ後に `infisical run --env=prod -- terraform apply -target=tailscale_acl.this` で適用する (`tests` が保存時に検証される)。
+tailnet policy の正本は `terraform/tailscale-acl.hujson.tftpl`。Admin console で直接編集せず、tftpl を PR で変更し、マージ後に `terraform apply -target=tailscale_acl.this` で適用する (`tests` が保存時に検証される)。
 
 ### GitHub 障害時の挙動
 
