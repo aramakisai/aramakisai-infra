@@ -1,6 +1,4 @@
 # HTTP -> HTTPS の転送。cms・cms-dev はドメインマッピング (Google 側が HTTP を扱う) のため対象外。
-# zone の Always Use HTTPS は、この転送を apply して HTTP の 301 を確かめてから別途オフにする
-# (HTTPS 転送が無い時間を作らない)。
 # zone あたり http_request_dynamic_redirect フェーズの entrypoint ruleset は 1 つのみ。
 resource "cloudflare_ruleset" "https_redirect" {
   zone_id = local.tf_inputs.cloudflare_zone_id
@@ -24,5 +22,15 @@ resource "cloudflare_ruleset" "https_redirect" {
         }
       }
     }
+  }
+}
+
+# Always Use HTTPS は zone 全体の設定でホスト単位にできず、オンだと cms・cms-dev の HTTP も転送され
+# Google のマネージド証明書の HTTP 検証が通らないため、オフにして上の転送ルールに任せる
+resource "cloudflare_zone_settings_override" "always_use_https" {
+  zone_id = local.tf_inputs.cloudflare_zone_id
+
+  settings {
+    always_use_https = "off"
   }
 }
