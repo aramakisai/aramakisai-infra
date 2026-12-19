@@ -42,7 +42,6 @@ locals {
     tf_TF_VAR_cf_server_tunnel_secret         = []
     tf_TF_VAR_cf_tunnel_secret                = []
     tf_TF_VAR_healthchecksio_api_key          = []
-    tf_TF_VAR_k3s_token                       = []
     tf_TF_VAR_netdata_api_token               = []
     tf_TF_VAR_tailscale_acl_owner_email       = []
     tf_TF_VAR_uptimerobot_api_key             = []

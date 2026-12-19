@@ -92,6 +92,15 @@ provider "google" {
   region = var.gcp_region
 }
 
+# Site Verification API はユーザーの ADC からの呼び出しに quota project の明示を要求する。
+# 既定の provider で上書きすると Billing API 等もこのプロジェクトの API 有効化が必要になるため、所有確認だけに使う
+provider "google" {
+  alias                 = "siteverification"
+  region                = var.gcp_region
+  user_project_override = true
+  billing_project       = var.gcp_project_id
+}
+
 provider "healthchecksio" {
   api_key = ephemeral.google_secret_manager_secret_version.provider["TF_VAR_healthchecksio_api_key"].secret_data
 }
