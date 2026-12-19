@@ -580,7 +580,7 @@ flowchart TB
 | min / max インスタンス(サービス単位) | 0 / 2(仮、ConnectionBudget) | 0 / 1 |
 | CPU / メモリ | 1 vCPU / 512Mi(現行の limits に合わせる) | 同左 |
 | 課金 | request-based、startup CPU boost 有効 | 同左 |
-| probe | startup `/api/health` 5s×36、readiness 10s×6、liveness 10s×12(現行値) | 同左 |
+| probe | startup `/api/health` 5s×36、readiness 10s×3(Cloud Run の上限 3)、liveness 10s×12(readiness 以外は現行値) | 同左 |
 | ingress / 認証 | all、`invoker_iam_disabled = true`(組織ポリシー `iam.allowedPolicyMemberDomains` が allUsers への付与を拒否するため) | 同左 |
 | run.app URL | `default_uri_disabled = true`(ドメインマッピングの作成後) | 同左 |
 | リビジョンのラベル | `commit-sha`(CI が付ける) | 同左 |
