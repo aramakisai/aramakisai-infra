@@ -487,17 +487,17 @@ flowchart TB
 | Intent | `max_connections` を利用者ごとに配分し、Cloud Run の最大インスタンス数を決める |
 | Requirements | 2.3, 3.6 |
 
-| 利用者 | 上限の決め方 | 値(すべて仮。V-5 の実測で確定) |
+| 利用者 | 上限の決め方 | 値(`max_connections`・予約・`cms-prod` は V-5 で確定。他は仮) |
 |--------|--------------|-----------------------------------|
 | `max_connections` | 公式表の tiny 行 | 25 |
-| Cloud SQL の予約 | 実測(`superuser_reserved_connections`・`reserved_connections`) | 未確認 |
+| Cloud SQL の予約 | 実測(`superuser_reserved_connections`・`reserved_connections`) | `superuser_reserved_connections` 3、`reserved_connections` 0(利用可能 22) |
 | `cms-staging` | 最大 1 インスタンス × `DB_POOL_MAX` 5 | 5 |
 | `cms-prod` | 2.3 の式 (25 − 5) ÷ 5 = 4 を目安に、デプロイ中の新旧リビジョンの重なりと下の利用者の分を引く | 最大 2 インスタンス × `DB_POOL_MAX` 5 = 10 |
 | migrate ジョブ | `DB_POOL_MAX` 2、本番とステージングが重なりうる | 2 × 2 = 4 |
 | db-export・staging-refresh・運用者の手元接続 | 各 1〜2 | 最大 3 |
 | S-4 のジョブ | S-4 の design で決める | 未定 |
 
-- 不変条件: 全利用者の上限の合計 ≤ `max_connections` − 予約接続。上の仮の値の合計は 10 + 5 + 4 + 3 = 22 で、予約接続(PostgreSQL の既定 `superuser_reserved_connections` = 3)を引いた 22 に収まる。V-5 の実測で予約接続が増えたら `cms-prod` の最大インスタンス数か `DB_POOL_MAX` を下げる。
+- 不変条件: 全利用者の上限の合計 ≤ `max_connections` − 予約接続。上の値の合計は 10 + 5 + 4 + 3 = 22 で、予約接続(`superuser_reserved_connections` = 3、`reserved_connections` = 0)を引いた利用可能 22 に収まる(V-5 で実測)。
 - プールの上限は接続文字列による判定でなく env `DB_POOL_MAX` で渡す(CmsRuntimeEnv)。現行の `cms/src/db/read-replica.ts` は接続文字列が `DATABASE_URL` と一致するときだけ 5 にし、外れると 10 になるため、コネクタ化で `DATABASE_URL` を廃止すると前提が崩れる。
 - 最大インスタンス数はサービス単位で設定する(Cloud Run の既定はリビジョン単位で、デプロイ中の新旧リビジョンがそれぞれ上限まで増えうる)。
 - 2.3 の式は目安で、最大インスタンス数はインスタンス作成後に V-5 の実測値で確定し、design のこの表と Terraform の値を更新する。上限に達した場合は Cloud Run の最大インスタンス数で接続の増加を抑える(3.6)。
@@ -577,7 +577,7 @@ flowchart TB
 | 設定 | `cms-prod` | `cms-staging` |
 |------|------------|---------------|
 | SA | `cms-prod-runtime` | `cms-staging-runtime` |
-| min / max インスタンス(サービス単位) | 0 / 2(仮、ConnectionBudget) | 0 / 1 |
+| min / max インスタンス(サービス単位) | 0 / 2(ConnectionBudget) | 0 / 1 |
 | CPU / メモリ | 1 vCPU / 512Mi(現行の limits に合わせる) | 同左 |
 | 課金 | request-based、startup CPU boost 有効 | 同左 |
 | probe | startup `/api/health` 5s×36、readiness 10s×3(Cloud Run の上限 3)、liveness 10s×12(readiness 以外は現行値) | 同左 |

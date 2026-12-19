@@ -118,7 +118,7 @@
 
 - [ ] 4. P3: HTTPS 転送とステージングを整え、V-0〜V-6 を実施する
 
-- [ ] 4.1 HTTP→HTTPS の Single Redirect と Always Use HTTPS のオフを定義し、V-0 を実施する
+- [x] 4.1 HTTP→HTTPS の Single Redirect と Always Use HTTPS のオフを定義し、V-0 を実施する
   - phase `http_request_dynamic_redirect` に 1 ルール: 条件 `not ssl and not (http.host in {"cms.aramakisai.com" "cms-dev.aramakisai.com"})`、転送先 `concat("https://", http.host, http.request.uri.path)`、`preserve_query_string = true`、301
   - Single Redirect を先に apply し、HTTP の転送が効いていることを確かめてから、zone 設定 `always_use_https = "off"` の 1 キーだけを適用する
   - V-0 判定基準: entrypoint の GET が成功する。plan が `always_use_https` 以外を変更しない。apply 後に cms・cms-dev 以外の HTTP が 301 で HTTPS へ転送される

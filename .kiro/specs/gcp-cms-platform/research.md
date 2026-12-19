@@ -101,6 +101,7 @@
   - `ssl_mode` は `ALLOW_UNENCRYPTED_AND_ENCRYPTED`(既定)・`ENCRYPTED_ONLY`・`TRUSTED_CLIENT_CERTIFICATE_REQUIRED`。後者で IAM 認証を使う場合は Proxy かコネクタが必須。authorized networks は空にでき、コネクタはパブリック IP でも authorized networks なしで接続できる。
   - マネージドエクスポートの出力先は Cloud Storage。実行中は自動バックアップをブロックする。
   - pg_dump は自分より新しいメジャーのサーバーからダンプできない。
+  - 実測(V-5、2026-12-19): インスタンス `cms`(db-f1-micro、PG 16.16)の `max_connections` は 25、`superuser_reserved_connections` は 3、`reserved_connections` は 0。利用可能は 22 で、design の ConnectionBudget の値と一致した。
 - **Implications**: PostgreSQL 16(移行元 16.8 と同じメジャー)・Enterprise を明示。`ssl_mode = TRUSTED_CLIENT_CERTIFICATE_REQUIRED` で 3.3(コネクタ経由に限る)をインスタンス側で強制する。エクスポートは pg_dump(クライアント 16 以上)を自前で取る。
 
 ### Cloud SQL: IAM DB 認証とロール
@@ -132,6 +133,7 @@
   - Preview、本番非推奨。asia-northeast1 は対応。公式の Terraform 例は `google_cloud_run_v2_service` と `google_cloud_run_domain_mapping` の組み合わせ。
   - 所有確認は `data.google_site_verification_token`(DNS_TXT)→ TXT レコード → `google_site_verification_web_resource` で Terraform から行える。他の運用者は Search Console で確認済み所有者に追加する必要がある。
   - ドメインマッピングには送信元 IP で絞る設定が無い。
+  - 実測(V-6、2026-12-19): `google_site_verification_web_resource`(`aramakisai.com`、DNS_TXT、apex の TXT)は Terraform の実行者(運用者の ADC)で確認済みになり、`cms-dev` のドメインマッピングを作れた。ユーザーの ADC から Site Verification API を呼ぶには quota project の明示が要る。所有確認の data source とリソースだけ `user_project_override` を有効にした別名の google provider を使う(既定の provider で有効にすると Cloud Billing API などもプロジェクトでの有効化が要る)。
 - **Implications**: TXT レコードは `dns.tf` の Cloudflare で作る。Terraform の実行者(運用者本人の ADC)で所有確認の API を呼べるか(OAuth スコープ等)は provider docs に未記載で、通らなければ Search Console での手動確認を tech.md に記録する。Cloudflare を経由しない直接到達は防げないため、ステージングは Access の JWT をアプリで検証する。本番は Cloudflare を経由しない要求に rate limit が効かない(Payload の `maxLoginAttempts` は origin/main の CMS で未設定)。
 
 ### Cloudflare: Single Redirect と Always Use HTTPS
@@ -141,6 +143,8 @@
   - Single Redirect は Free で 10 ルール、正規表現は使えない。API には Zone > Single Redirect > Edit(API 名 Dynamic URL Redirects)が要る。
   - 実測(2026-11-27、GET のみ): 現行の Terraform 用トークンは `http_request_dynamic_redirect` の entrypoint に `request is not authorized`、`http_request_cache_settings` と `http_request_firewall_custom` は成功。`always_use_https` は `on`・editable。
   - provider 4.52.9 には `cloudflare_zone_setting`(単一設定)が無い。`cloudflare_zone_settings_override` のソースは「設定したキーだけを送る」と読めるが、リポジトリのコメントは「全設定を書き戻して失敗した」としており、どちらが正しいかは未検証。
+  - 実測(V-0、2026-12-19): `http_request_dynamic_redirect` の entrypoint の GET は 404(ルールセット未作成)で、認証・権限は通った。Single Redirect を作成し、`cloudflare_zone_settings_override` の plan は `always_use_https` の 1 キーだけで、apply も成功した(provider の書き戻し問題は起きなかった)。apply 後、`cms-dev` 以外のホスト(apex・www・dev・cms)の HTTP がクエリを保って 301 で HTTPS へ転送される。cms は本番切替まで旧 CMS を指すため転送対象に含め、本番切替の apply で除外に加える(design の HttpsRedirect)。
+  - 観測: `cms-dev` の HTTP は、転送ルールの対象外かつ Always Use HTTPS オフでも Cloudflare が 301 で HTTPS へ転送する(Access アプリが保護するホストのため)。証明書の HTTP 検証への影響は V-3 で確かめる。
 - **Implications**: Single Redirect の前にトークンへ Single Redirect の Edit を足す(V-0)。Always Use HTTPS は `cloudflare_zone_settings_override` に `always_use_https` だけを書き、plan がその 1 キーだけを変えることを確認する(V-0)。
 
 ### Cloudflare: R2・Access
