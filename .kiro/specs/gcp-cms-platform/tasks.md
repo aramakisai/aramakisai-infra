@@ -23,7 +23,7 @@
   - _Boundary: HttpsRedirect_
   - _Requirements: 6.4_
 
-- [ ] 2. P1: `infisical run` のまま GCP と Cloudflare の基盤を Terraform で作る
+- [x] 2. P1: `infisical run` のまま GCP と Cloudflare の基盤を Terraform で作る
 
 - [x] 2.1 Terraform に google provider を加える
   - google provider `~> 8.0` を追加し、`required_version` を `>= 1.11` に上げる。cloudflare provider は `~> 4.0` のまま
@@ -97,7 +97,7 @@
   - 完了状態: apply 後に Access アプリとトークンがあり、Secret Manager の 2 つのシークレットに人の転記なしでバージョンが入っている
   - _Requirements: 5.7, 12.12, 12.13_
 
-- [ ] 3. P2: シークレットの値を登録し、Terraform を Secret Manager へ切り替える
+- [x] 3. P2: シークレットの値を登録し、Terraform を Secret Manager へ切り替える
 
 - [x] 3.1 シークレットの値を Secret Manager に登録する
   - 運用者の手元で Infisical の値を標準出力に出さずにパイプで `gcloud secrets versions add --data-file=-` へ渡す。スクリプトはリポジトリに置かない

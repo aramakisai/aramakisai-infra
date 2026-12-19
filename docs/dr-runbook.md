@@ -199,9 +199,9 @@ infisical run --env=prod -- .github/scripts/tailscale-devices.sh purge prod-node
 
 ```bash
 cd terraform
-infisical run --env=prod -- terraform plan -target='hcloud_server.nodes["prod-node-1"]'
+terraform plan -target='hcloud_server.nodes["prod-node-1"]'
 # plan が「prod-node-1 の作成」と tailscale_tailnet_key.k3s_nodes の置換だけであることを確認してから
-infisical run --env=prod -- terraform apply -target='hcloud_server.nodes["prod-node-1"]'
+terraform apply -target='hcloud_server.nodes["prod-node-1"]'
 cd ..
 ```
 

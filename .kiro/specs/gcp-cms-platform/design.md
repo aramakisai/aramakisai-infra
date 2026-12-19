@@ -391,7 +391,7 @@ flowchart TB
 | `cms-staging-migrator` | `cms-staging-migrate` | 同上 | `payload_staging` の owner | `staging_*` の migrate 用 |
 | `cms-staging-deployer` | PR からのデプロイ | ステージングのサービス・ジョブに run.developer、ステージングの runtime・migrator に serviceAccountUser | なし | なし |
 | `cms-db-export` | 定期エクスポート | cloudsql.client・instanceUser | `payload` の SELECT | エクスポート用 R2 キー |
-| `cms-staging-refresh` | ステージング更新 | cloudsql.client・instanceUser | `payload` の SELECT、`payload_refresh` の owner、`payload_staging` の owner ロールへの所属 | 更新用 R2 キー 2 本(本番メディア Object Read only、ステージングメディア Object Read & Write) |
+| `cms-staging-refresh` | ステージング更新 | cloudsql.client・instanceUser・`cms-staging-migrate` ジョブへの run.jobsExecutor と run.viewer (更新後に migrate ジョブで GRANT を戻すため。viewer は `--wait` の実行状態の取得用) | `payload` の SELECT、`payload_refresh` の owner、`payload_staging` の owner ロールへの所属 | 更新用 R2 キー 2 本(本番メディア Object Read only、ステージングメディア Object Read & Write) |
 
 - ステージング系の SA は本番のサービス・ジョブ・シークレット・DB(CONNECT)・本番メディアキーのいずれにも権限を持たない(12.9)。
 - web の CI 用(frontend-ci・bus-timetable-update 等)は SA を作らず、IdentityFederation のプールに対してシークレット単位で `secretAccessor` を付ける(Secret Manager は direct resource access に対応)。

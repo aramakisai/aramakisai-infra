@@ -93,11 +93,11 @@ infisical run --env=prod -- .github/scripts/tailscale-devices.sh purge prod-node
 
 ```bash
 cd terraform
-infisical run --env=prod -- terraform plan \
+terraform plan \
   -target='hcloud_server.nodes["prod-node-2"]' -target='hcloud_server.nodes["prod-node-3"]'
 # 追加ノード 2 台の作成と placement group の作成、tailscale_tailnet_key.k3s_nodes の置換だけであること。
 # prod-node-1 の再作成が示されたら apply しない
-infisical run --env=prod -- terraform apply \
+terraform apply \
   -target='hcloud_server.nodes["prod-node-2"]' -target='hcloud_server.nodes["prod-node-3"]'
 cd ..
 ```
@@ -189,12 +189,12 @@ make kubectl ARGS="get pods -n zitadel -l cnpg.io/cluster=zitadel-db -o wide"
 ```bash
 cd terraform
 # prod-node-1 が in-place の更新 (placement_group_id のみ) で、再作成が示されないこと
-infisical run --env=prod -- terraform plan -target='hcloud_server.nodes["prod-node-1"]'
+terraform plan -target='hcloud_server.nodes["prod-node-1"]'
 ```
 
 1. `plan` が再作成を示した場合は中止する。
 2. Hetzner Cloud Console で `prod-node-1` をシャットダウンする (Hetzner は既存サーバーの placement group 追加にオフラインを要求する)。
-3. `infisical run --env=prod -- terraform apply -target='hcloud_server.nodes["prod-node-1"]'` で追加する。
+3. `terraform apply -target='hcloud_server.nodes["prod-node-1"]'` で追加する。
 4. サーバーを起動し、`make kubectl ARGS="get nodes"` で全ノードが Ready に戻ることを確認する。停止中に CNPG が failover した場合、primary は戻らない。起動直後に DNS が復旧するまで mailserver の起動スクリプトが失敗しうるため、Dovecot 認証が止まっていれば Pod を再作成する。
 5. 失敗した場合は `prod-node-1` を起動して従前の状態へ戻し、追加ノードのみが所属する状態を記録する。
 
@@ -312,9 +312,9 @@ make kubectl ARGS="delete deployment post-shrink"
 
     ```bash
     cd terraform
-    infisical run --env=prod -- terraform plan -target='hcloud_server.nodes["prod-node-2"]' -target='hcloud_server.nodes["prod-node-3"]'
+    terraform plan -target='hcloud_server.nodes["prod-node-2"]' -target='hcloud_server.nodes["prod-node-3"]'
     # 2 台の削除だけであること
-    infisical run --env=prod -- terraform apply -target='hcloud_server.nodes["prod-node-2"]' -target='hcloud_server.nodes["prod-node-3"]'
+    terraform apply -target='hcloud_server.nodes["prod-node-2"]' -target='hcloud_server.nodes["prod-node-3"]'
     cd ..
     ```
 
