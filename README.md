@@ -38,8 +38,8 @@ Terraform でクラウドリソースを定義し、Ansible で K3s クラスタ
 .
 ├── docs/               運用手順書 (dr-runbook.md = DR、node-scaling-runbook.md = ノード増減、idp-outage-runbook.md = IdP 停止時 ほか)
 ├── terraform/          クラウドリソース定義 (Hetzner / Cloudflare / Tailscale)。tailnet policy の正本は tailscale-acl.hujson.tftpl
-├── .github/            ワークフロー (DR・k3s-upgrade・kube-cert-issue 等) と scripts/ (kube-oidc.sh 等)
-├── scripts/            運用スクリプト (kube-login.sh = make kube-login の実体、scaletest/ = ノード増減の Hetzner 実機検証ハーネス 等)
+├── .github/            ワークフロー (DR・k3s-upgrade・kube-cert-issue・cms-staging-refresh・cms-db-export 等) と scripts/ (kube-oidc.sh 等)
+├── scripts/            運用スクリプト (kube-login.sh = make kube-login の実体、scaletest/ = ノード増減の Hetzner 実機検証ハーネス、cms-db/ = CMS の DB 運用 SQL・接続スクリプト 等)
 ├── ansible/            K3s クラスター初期化
 │   ├── inventory/      Tailscale MagicDNS ベースのホスト定義
 │   ├── playbooks/      k3s-bootstrap.yml (ブートストラップ手順・再実行安全) / scaletest-bootstrap.yml (増減手順の検証専用) / tasks/ (共通タスク)
@@ -238,7 +238,7 @@ make kubectl ARGS="get pods -A"          # kubectl --context aramakisai-prod
 正本は `terraform/tailscale-acl.hujson.tftpl` で、`tailscale_acl.this` が適用する。Admin console では編集しない。
 
 - 変更手順: tftpl を編集して PR → マージ後に `terraform apply -target=tailscale_acl.this`。ファイル内の `tests` は適用時 (保存時) に検証され、満たさない policy は拒否される。
-- tagOwners の個人アカウントは sensitive 変数 `tailscale_acl_owner_email` (Infisical の `TF_VAR_tailscale_acl_owner_email`) で注入する。リポジトリには書かない。
+- tagOwners の個人アカウントは sensitive 変数 `tailscale_acl_owner_email` (GCP Secret Manager の `tf_TF_VAR_tailscale_acl_owner_email`) で注入する。リポジトリには書かない。
 - grants は許可リスト方式で、全許可は置かない。人の端末 (`autogroup:member`) から `tag:k3s-node`・自分の端末・`tag:scaletest` へは全ポート、`tag:ci` から `tag:k3s-node` へは tcp 22・6443・10250 のみ許可する。`tag:k3s-node` と `tag:scaletest` 発の許可はない。
 - 新たな tailnet 経路を足すときは、grants と `tests` の両方を更新する。
 

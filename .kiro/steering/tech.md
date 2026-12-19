@@ -16,7 +16,7 @@ infisical run -- ansible-playbook k3s-bootstrap.yml
 
 ノードへの SSH は Tailscale 経由のみ。パブリックポート 22 は開放しない。
 
-tailnet policy (ACL) は `terraform/tailscale-acl.hujson.tftpl` を正本とし、`tailscale_acl.this` で管理する (Admin console で直接編集しない)。tagOwners の個人アカウントは公開リポジトリに載せないため、テンプレート変数 `tailscale_acl_owner_email` (sensitive、Infisical の `TF_VAR_tailscale_acl_owner_email`) から注入する。Terraform 用 OAuth クライアントには `policy_file` scope (Read/Write) が必要。Tailscale デバイス削除 (recovery.sh / tailscale-devices.sh) のため `devices:core` (Write) も必要。 grants は許可リスト方式で、autogroup:member から tag:k3s-node・autogroup:self・tag:scaletest へは全ポート、tag:ci から tag:k3s-node へは tcp 22・6443・10250 のみ許可する。tag:k3s-node と tag:scaletest は src にならない (ノード間は private network、検証 VM は他デバイスへ到達不可)。tag:scaletest (owner は autogroup:admin) は festival-peak-scaleout の検証 VM 用。`tests` セクションで tag:ci の到達可否と tag:scaletest の遮断を保存のたびに検証する。
+tailnet policy (ACL) は `terraform/tailscale-acl.hujson.tftpl` を正本とし、`tailscale_acl.this` で管理する (Admin console で直接編集しない)。tagOwners の個人アカウントは公開リポジトリに載せないため、テンプレート変数 `tailscale_acl_owner_email` (sensitive、GCP Secret Manager の `tf_TF_VAR_tailscale_acl_owner_email`) から注入する。Terraform 用 OAuth クライアントには `policy_file` scope (Read/Write) が必要。Tailscale デバイス削除 (recovery.sh / tailscale-devices.sh) のため `devices:core` (Write) も必要。 grants は許可リスト方式で、autogroup:member から tag:k3s-node・autogroup:self・tag:scaletest へは全ポート、tag:ci から tag:k3s-node へは tcp 22・6443・10250 のみ許可する。tag:k3s-node と tag:scaletest は src にならない (ノード間は private network、検証 VM は他デバイスへ到達不可)。tag:scaletest (owner は autogroup:admin) は festival-peak-scaleout の検証 VM 用。`tests` セクションで tag:ci の到達可否と tag:scaletest の遮断を保存のたびに検証する。
 
 ## Core Technologies
 
@@ -100,6 +100,7 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
   - 残存リスク: main への悪意ある変更がレビューを通る、または管理者 bypass でマージされた場合、発行済みの不正証明書は有効期限まで失効できない。検知後にできるのは main の修正と binding の削除で、発行済み証明書を無効にできるのは client CA の forced rotation だけ (手順と戻し方は `.kiro/specs/kube-github-auth/design.md` の「client CA forced rotation の手順」)。write 権限保持者のアカウントが乗っ取られた場合は、その本人の binding の範囲で証明書を取得され得る
   - **レビューの扱い**: `kube-cert-issue.yml`・`kube-cert-validate.sh`・`kube-oidc.sh`・`kube-access/` の RBAC・`k3s-server` ロールの認証設定の変更は、cluster-admin 権限の変更と同じ扱いでレビューする
 - **Environment `dr-recovery`**: 承認者は team `infra` で、起動者本人の承認を認める (別メンバーの確認は保証しない)。管理者 bypass 無効・deployment branch は main のみ。`dr-recovery.yml` が実行時に `verify-environment-protection.sh` で required reviewers (1 件以上)・管理者 bypass 無効・main 限定を検査し、満たさなければ DR を開始しない (Environment が未作成だと GitHub が承認なしで自動作成するため)。team へのメンバー追加は手動 (Terraform 管理外)
+- **Environment `cms-staging-refresh`**: Terraform 管理外。承認者は team `infra`、管理者 bypass 無効・deployment branch は main のみ。`cms-staging-refresh.yml` が実行時に `verify-environment-protection.sh` で検査する
 - **再検証が必要になる条件**: 許可ワークフローの追加・改名、リポジトリ・組織の移転・改名、GitHub OIDC の claim 形式の変更、k3s アップグレード (signer 設定・匿名認証の既定値)、Environment の名前・保護設定・team 構成の変更、ノード名・`tls-san` の変更、Tailscale ACL の変更 (`tag:ci` から 6443・10250 への到達が前提で、ACL の変更は PR 差分でしか検知できない)
 
 ### CMS の purge 用 Cloudflare API トークン
@@ -244,7 +245,7 @@ eBPF ランタイム侵入検知（Falco）において、コントロールプ�
 ## Development Environment
 
 ### Required Tools & Rules
-- `terraform >= 1.9`, `ansible >= 2.14`, `kubectl`, `tailscale` (SSH接続用), `gh` (2.87.0 以上。`make kube-login` が使う), `infisical` (シークレット注入), `uv`
+- `terraform >= 1.9`, `ansible >= 2.14`, `kubectl`, `tailscale` (SSH接続用), `gh` (2.87.0 以上。`make kube-login` が使う), `infisical` (Ansible と旧基盤の検証用), `uv`
 - **Infisical が Single Source of Truth**。`.env` などのローカルファイルは無効化されており、`infisical run --` 経由で環境変数を注入する。
 
 ### Common Commands

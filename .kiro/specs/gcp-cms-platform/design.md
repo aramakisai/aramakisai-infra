@@ -211,7 +211,8 @@ flowchart TB
     Check -->|match| Mask[Apply mask sql]
     Mask --> Copy[pg_dump payload_refresh then restore into payload_staging as staging owner]
     Copy --> Media[Sync R2 media prod to staging]
-    Media --> Clean[Empty payload_refresh]
+    Media --> Migrate[Run cms-staging-migrate job]
+    Migrate --> Clean[Empty payload_refresh]
     Clean --> Done[Done]
 ```
 - マスク前のデータが存在するのは `payload_refresh`(CONNECT はステージング更新用 SA と運用者グループだけ)と runner の一時領域だけで、ステージングの CMS・DB・バケットには入らない(12.8)。
@@ -390,7 +391,7 @@ flowchart TB
 | `cms-staging-migrator` | `cms-staging-migrate` | 同上 | `payload_staging` の owner | `staging_*` の migrate 用 |
 | `cms-staging-deployer` | PR からのデプロイ | ステージングのサービス・ジョブに run.developer、ステージングの runtime・migrator に serviceAccountUser | なし | なし |
 | `cms-db-export` | 定期エクスポート | cloudsql.client・instanceUser | `payload` の SELECT | エクスポート用 R2 キー |
-| `cms-staging-refresh` | ステージング更新 | cloudsql.client・instanceUser | `payload` の SELECT、`payload_refresh` の owner、`payload_staging` の owner ロールへの所属 | 更新用 R2 キー 2 本(本番メディア Object Read only、ステージングメディア Object Read & Write) |
+| `cms-staging-refresh` | ステージング更新 | cloudsql.client・instanceUser・`cms-staging-migrate` ジョブへの run.jobsExecutor と run.viewer (更新後に migrate ジョブで GRANT を戻すため。viewer は `--wait` の実行状態の取得用) | `payload` の SELECT、`payload_refresh` の owner、`payload_staging` の owner ロールへの所属 | 更新用 R2 キー 2 本(本番メディア Object Read only、ステージングメディア Object Read & Write) |
 
 - ステージング系の SA は本番のサービス・ジョブ・シークレット・DB(CONNECT)・本番メディアキーのいずれにも権限を持たない(12.9)。
 - web の CI 用(frontend-ci・bus-timetable-update 等)は SA を作らず、IdentityFederation のプールに対してシークレット単位で `secretAccessor` を付ける(Secret Manager は direct resource access に対応)。
@@ -469,8 +470,8 @@ flowchart TB
 
 ##### Batch / Job Contract(bootstrap.sql)
 - Trigger: データベースを作った直後に 1 回、運用者が `connect.sh` 経由で実行する(再実行しても同じ結果になる)。
-- Input: 対象データベース名、owner ロール名、CONNECT を与えるロール名の一覧(psql 変数)。
-- 処理: `ALTER DATABASE ... OWNER TO owner`、`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`、`GRANT CONNECT ON DATABASE ... TO` 一覧。
+- Input: 対象データベース名、owner ロール名、CONNECT を与えるロール名の一覧、運用者グループのロール名(psql 変数)。
+- 処理: `SET ROLE <運用者グループ>` の後に `ALTER DATABASE ... OWNER TO owner`、`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`、`GRANT CONNECT ON DATABASE ... TO` 一覧。PG16 の DB owner 変更は実行ロール自身の CREATEDB を要求し継承されないため、CREATEDB を持つ運用者グループのロールに切り替える。
 - テーブル・シーケンスの GRANT は bootstrap では行わず、毎デプロイの migrate ジョブ(CmsDeployPipeline)が行う。
 - Idempotency: すべての文が再実行で同じ状態に収束する。
 
@@ -478,6 +479,7 @@ flowchart TB
 
 **Implementation Notes**
 - Validation: 設計確定前に V-1 で可否を確認する(後述「設計確定前の実機検証」)。
+- owner が `cloudsqlsuperuser` でない DB は Cloud SQL Admin API(gcloud・Terraform)から削除できない。削除時は先に owner を `cloudsqlsuperuser` に戻す。
 
 #### ConnectionBudget
 | Field | Detail |
@@ -579,7 +581,7 @@ flowchart TB
 | CPU / メモリ | 1 vCPU / 512Mi(現行の limits に合わせる) | 同左 |
 | 課金 | request-based、startup CPU boost 有効 | 同左 |
 | probe | startup `/api/health` 5s×36、readiness 10s×6、liveness 10s×12(現行値) | 同左 |
-| ingress / 認証 | all、`allUsers` に run.invoker | 同左 |
+| ingress / 認証 | all、`invoker_iam_disabled = true`(組織ポリシー `iam.allowedPolicyMemberDomains` が allUsers への付与を拒否するため) | 同左 |
 | run.app URL | `default_uri_disabled = true`(ドメインマッピングの作成後) | 同左 |
 | リビジョンのラベル | `commit-sha`(CI が付ける) | 同左 |
 
@@ -756,8 +758,8 @@ interface CmsStagingGuardEnv {
 
 ##### Batch / Job Contract
 - Trigger: `workflow_dispatch` のみ。Environment `cms-staging-refresh`(reviewer は team `infra`、管理者 bypass 無効、main のみ)の承認後に始まる(12.6)。Environment は既存の `dr-recovery` と同じく GitHub の設定画面で手動で作り、Terraform 外の設定として tech.md に記載する。WIF の condition も同じ Environment を要求する。
-- 処理: フロー図「ステージング更新」のとおり。`payload_refresh` の `public` スキーマを作り直して本番を復元 → `mask.sql` → `pg_dump` → `payload_staging` の `public` スキーマを作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → `payload_refresh` を空にする。
-- マスク(12.7、`mask.sql`): `users` の `email` を ID から作る `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・パスワード再設定トークンを NULL に、外部 IdP の ID(現行 `authentik_sub`、S-2 で追加される列を含む)を NULL に置き換える。ログインセッションの表(`users_sessions` 等)は空にする。適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する(列の追加は Revalidation Trigger)。
+- 処理: フロー図「ステージング更新」のとおり。`payload_refresh` の `public` スキーマを作り直して本番を復元 → `mask.sql` → `pg_dump` → `payload_staging` の `public` スキーマを作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → 最後に `cms-staging-migrate` を実行し、スキーマ作り直しで消えた runtime の権限を migrate の GRANT で戻す → `payload_refresh` を空にする。
+- マスク(12.7、`mask.sql`): `users` の `email` を ID から作る `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・パスワード再設定トークンを NULL に、外部 IdP の ID(現行 `authentik_sub`、S-2 で追加される列を含む)を NULL に置き換える。`invite_error` は NULL にする(SMTP の失敗理由に宛先アドレスが含まれうるため)。ログインセッションの表(`users_sessions` 等)は空にする。適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する(列の追加は Revalidation Trigger)。
 - ステージング CMS は更新中も動いているが、`payload_staging` への書き込みは `pg_restore` の完了まで不完全になる。共有環境の利用者へ事前に告知する(Runbook)。
 - 失敗時: `payload_refresh` を空にする手順を必ず実行する。`payload_staging` が中途半端な場合は再実行で回復する。
 
@@ -769,7 +771,7 @@ interface CmsStagingGuardEnv {
 | Intent | 運用者が自身の GCP 権限だけで DB に入り、Google ログイン障害時も CMS を操作できる |
 | Requirements | 5.8, 11.1, 11.2, 11.3 |
 
-- `scripts/cms-db/connect.sh`: 運用者本人の `gcloud` 認証で Auth Proxy を `--auto-iam-authn` で起動し、IAM グループ認証のユーザー(本人のアカウント)で psql を開く。シークレットが要るスクリプトは `gcloud secrets versions access` で env に渡す(5.8)。
+- `scripts/cms-db/connect.sh`: 運用者本人の ADC (`gcloud auth application-default login`)で Auth Proxy を `--auto-iam-authn` で起動し、IAM グループ認証のユーザー(本人のアカウント)で psql を開く。シークレットが要るスクリプトは `gcloud secrets versions access` で env に渡す(5.8)。
 - Google ログイン障害時(11.2): 同じ経路で `payload` に入り、Runbook の SQL 手順で `users` のロール変更・アカウント作成を行う。運用者グループは owner ロール(`cms-prod-migrator`)に所属するため DML ができる。
 - 11.3: IAM グループ認証のログインは `cloudsql.instances.login` と DB 側のグループ登録が必要で、どちらも運用者グループにしか与えない。
 - 11.1: 実行委員の緊急用ローカルアカウントを作らず、`CMS_BREAKGLASS_*` 等の資格情報を保管しない。web の `docs/cms-operations.md` の緊急用アカウントの記述は 5.13 で置き換える。
@@ -866,7 +868,7 @@ interface CmsStagingGuardEnv {
 | ID | 検証内容 | 必要なリソース・操作 | 判定基準 | 結果ごとの設計 |
 |----|----------|----------------------|----------|----------------|
 | V-0 | Single Redirect の作成と Always Use HTTPS の Terraform 管理 | Terraform 用 Cloudflare トークンへ Zone > Single Redirect > Edit を追加(本番トークンの権限変更、ダッシュボード操作)。`cloudflare_zone_settings_override` の plan | entrypoint の GET が成功する。plan が `always_use_https` 以外を変更しない。apply 後に cms・cms-dev 以外の HTTP が 301 で HTTPS へ転送される | 成功: 本設計どおり。トークンに権限を足しても作成できない: 6.4 を満たせないため停止してユーザーに報告。plan が他の設定を書き戻す: Always Use HTTPS は Terraform 管理外とし、ダッシュボードで変更して tech.md に記録 |
-| V-1 | IAM の SA を DB の owner にしてマイグレーション・GRANT ができるか | Cloud SQL インスタンス(本番用を作成、課金開始)、試験用データベース、SA 2 つ | 運用者グループのユーザーが bootstrap.sql(owner 変更・CONNECT 整理)を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない | 成功: 本設計どおり。owner 変更が拒否される: owner ロールを NOLOGIN ロール(例 `payload_owner`)にして `database_roles` で migrator に付与し、web の migrate が接続直後に `SET ROLE payload_owner` する方式へ変える(CmsMigrateEnv に `DB_OWNER_ROLE` を追加) |
+| V-1 | 運用者グループのロールへ SET ROLE して bootstrap.sql を実行でき、migrator SA を DB owner にして migrate と GRANT ができるか | Cloud SQL インスタンス(本番用を作成、課金開始)、試験用データベース、SA 2 つ | 運用者グループのロールへ SET ROLE して bootstrap.sql を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない | 成功: 本設計どおり。owner 変更の拒否はグループロールへの SET ROLE で解消する |
 | V-2 | Access 保護下の cms-dev のメディアを、プレビュー(workers.dev)と dev のブラウザから表示できるか。サービストークンでの要求に `Cf-Access-Jwt-Assertion` が付くか | cms-dev 一式(ステージングの Cloud Run・ドメインマッピング・Access アプリ・サービストークン)、Chrome・Safari・Firefox の実ブラウザ | 各ブラウザでプレビュー・dev のページの CMS 画像が表示される(Access ログイン済みの状態、cms-dev へ直接アクセスしていない状態の両方)。サービストークンの要求でヘッダが付き JWT 検証を通る | 表示できる: `<img>` で直接読む。どれかで表示できない: FrontendStagingAccess の中継方式。ヘッダが付かない: サービストークンの要求を JWT 検証の対象から外す方式は 12.12 に反するため、停止してユーザーに報告 |
 | V-3 | proxied・Always Use HTTPS オフのまま、cms-dev のマネージド証明書が発行されるか | cms-dev のドメインマッピングと DNS(V-0 の後) | 24 時間以内に証明書が発行され、Cloudflare 経由で HTTPS が通る。DNS 作成から発行までの時間を記録する(P5 の停止時間と待機上限の根拠)。更新は発行から有効期限前の更新時期に再確認する(Runbook に確認日を記録) | 発行される: 本番も同じ構成。発行されない: 公開経路を LB(6.9 の構成)に変えて cms-dev で再検証し、本番も LB で切り替える(費用 $0.025/h が加わる)。proxied をやめる案は採らない |
 | V-4 | `@aws-sdk/client-s3` 3.1118 の既定 checksum で R2 へのアップロード・取得が通るか | ステージングの R2 とステージング CMS | 管理画面からの画像アップロードと表示、削除が成功する | 通る: 変更なし。失敗する: web が `WHEN_REQUIRED` を設定 |

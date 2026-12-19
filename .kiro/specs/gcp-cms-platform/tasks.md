@@ -23,7 +23,7 @@
   - _Boundary: HttpsRedirect_
   - _Requirements: 6.4_
 
-- [ ] 2. P1: `infisical run` のまま GCP と Cloudflare の基盤を Terraform で作る
+- [x] 2. P1: `infisical run` のまま GCP と Cloudflare の基盤を Terraform で作る
 
 - [x] 2.1 Terraform に google provider を加える
   - google provider `~> 8.0` を追加し、`required_version` を `>= 1.11` に上げる。cloudflare provider は `~> 4.0` のまま
@@ -97,7 +97,7 @@
   - 完了状態: apply 後に Access アプリとトークンがあり、Secret Manager の 2 つのシークレットに人の転記なしでバージョンが入っている
   - _Requirements: 5.7, 12.12, 12.13_
 
-- [ ] 3. P2: シークレットの値を登録し、Terraform を Secret Manager へ切り替える
+- [x] 3. P2: シークレットの値を登録し、Terraform を Secret Manager へ切り替える
 
 - [x] 3.1 シークレットの値を Secret Manager に登録する
   - 運用者の手元で Infisical の値を標準出力に出さずにパイプで `gcloud secrets versions add --data-file=-` へ渡す。スクリプトはリポジトリに置かない
@@ -126,16 +126,16 @@
   - 完了状態: V-0 の判定結果と採った分岐が記録され、cms・cms-dev 以外のホストへの HTTP が 301 で HTTPS へ転送される
   - _Requirements: 6.3, 6.4_
 
-- [ ] 4.2 DB の bootstrap と運用者の手元接続を用意する
+- [x] 4.2 DB の bootstrap と運用者の手元接続を用意する
   - 運用者本人の `gcloud` 認証で Auth Proxy を `--auto-iam-authn` で起動し、IAM グループ認証のユーザーで psql を開く接続手段を用意する。シークレットが要るスクリプトは `gcloud secrets versions access` で env に渡す
-  - bootstrap SQL: psql 変数(データベース名、owner、CONNECT 付与先)で `ALTER DATABASE ... OWNER TO`、`REVOKE CONNECT, TEMPORARY ... FROM PUBLIC`、`GRANT CONNECT ... TO` を行い、再実行で同じ状態に収束する
+  - bootstrap SQL: psql 変数(データベース名、owner、CONNECT 付与先、運用者グループ)で運用者グループのロールへ `SET ROLE` した後に `ALTER DATABASE ... OWNER TO`、`REVOKE CONNECT, TEMPORARY ... FROM PUBLIC`、`GRANT CONNECT ... TO` を行い、再実行で同じ状態に収束する
   - 完了状態: 運用者が Infisical を使わず自身の GCP 権限だけで `payload` に接続でき、bootstrap SQL を 2 回実行しても結果が変わらない
   - _Requirements: 3.4, 5.8, 11.2, 11.3_
 
 - [ ] 4.3 V-1 と V-5 を実施し、ロールモデルと接続予算を確定する
   - 3 データベースに bootstrap SQL を適用し、DbRoleModel の表どおりの owner と CONNECT にする
-  - V-1 判定基準: 運用者グループのユーザーが bootstrap SQL(owner 変更・CONNECT 整理)を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない
-  - V-1 分岐: 成功なら本設計どおり。owner 変更が拒否されたら、owner ロールを NOLOGIN ロール(例 `payload_owner`)にして `database_roles` で migrator に付与し、web の migrate が接続直後に `SET ROLE payload_owner` する方式へ変える(CmsMigrateEnv に `DB_OWNER_ROLE` を追加)
+  - V-1 判定基準: 運用者グループのロールへ SET ROLE して bootstrap SQL(owner 変更・CONNECT 整理)を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない
+  - V-1 分岐: 成功なら本設計どおり。owner 変更の拒否はグループロールへの SET ROLE で解消する
   - V-5 判定基準: `pg_settings` の `max_connections`・`superuser_reserved_connections`・`reserved_connections` を記録する
   - V-5 の結果で ConnectionBudget の表と `cms-prod` の最大インスタンス数を確定し、design の表と Terraform の値を更新する。予約接続が増えていれば `cms-prod` の最大インスタンス数か `DB_POOL_MAX` を下げる
   - 前提(web): migrate が CmsMigrateEnv(コネクタ接続、`DB_RUNTIME_ROLE`・`DB_READER_ROLES`)で動くこと
@@ -143,7 +143,7 @@
   - _Requirements: 2.3, 3.4, 3.6, 12.10_
 
 - [ ] 4.4 ステージングの Cloud Run サービスと migrate ジョブを定義する
-  - `cms-staging`: SA `cms-staging-runtime`、min 0 / max 1(サービス単位)、1 vCPU / 512Mi、request-based 課金・startup CPU boost、probe(startup `/api/health` 5s×36、readiness 10s×6、liveness 10s×12)、ingress all・`allUsers` に run.invoker
+  - `cms-staging`: SA `cms-staging-runtime`、min 0 / max 1(サービス単位)、1 vCPU / 512Mi、request-based 課金・startup CPU boost、probe(startup `/api/health` 5s×36、readiness 10s×6、liveness 10s×12)、ingress all・`invoker_iam_disabled = true`
   - `cms-staging-migrate`: SA `cms-staging-migrator`、タスク 1・再試行 0・タイムアウト 15 分
   - シークレットは Secret Manager から secret env(version `latest`)で渡し、通常の env(`CMS_JOBS_AUTORUN=false` 等)と CmsRuntimeEnv の値(`DB_NAME = payload_staging`、`DB_POOL_MAX` 実行時 5・migrate 2、`S3_BUCKET = aramakisai-cms-media-staging` 等)を設定する
   - イメージ・ラベル `commit-sha`・`client`・`client_version`・`traffic` を `ignore_changes` にし、初回のイメージは GHCR public パッケージの main の最新 digest を変数で与える

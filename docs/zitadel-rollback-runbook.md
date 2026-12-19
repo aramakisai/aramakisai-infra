@@ -142,7 +142,7 @@ authentik構成に戻しても、ブラウザは実際には`idp.aramakisai.com`
 
 ```bash
 cd terraform
-infisical run --env=prod -- terraform apply \
+terraform apply \
   -target=cloudflare_zero_trust_tunnel_cloudflared_config.main
 # 出力が "Apply complete! Resources: 0 added, 1 changed, 0 destroyed" であることを確認する
 # (カットオーバー時の適用(865364a)と同じ対象・同じ変更点数になるはず)
