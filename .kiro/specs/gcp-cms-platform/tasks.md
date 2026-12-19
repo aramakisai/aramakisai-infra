@@ -198,7 +198,7 @@
 
 - [ ] 4.11 (P) DB の定期エクスポートのワークフローを作る
   - `schedule`(毎日 1 回、仮で JST 04:00)と `workflow_dispatch`、main のみ、`concurrency.group: cms-db-export`
-  - WIF で `cms-db-export` を impersonate → Auth Proxy(`--auto-iam-authn`)→ `pg_dump --format=custom --no-owner --no-privileges`(クライアント 16 以上)→ `payload/<UTC 日時>.dump` で保管 → オブジェクトの存在とサイズを確認する
+  - WIF で `cms-db-export` を impersonate → Auth Proxy(`--auto-iam-authn`)→ `pg_dump --format=custom --no-owner --no-privileges`(本番サーバーと同じメジャー 16 のクライアント)→ `payload/<UTC 日時>.dump` で保管 → オブジェクトの存在とサイズを確認する
   - どの段階で失敗してもジョブを失敗させる。ログにデータ・値を出さない
   - 完了状態: 実行でエクスポートが R2 に保管され、そのエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner` で復元できる
   - _Boundary: DbExportWorkflow_

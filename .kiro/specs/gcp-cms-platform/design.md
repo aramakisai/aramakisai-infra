@@ -744,7 +744,7 @@ interface CmsStagingGuardEnv {
 
 ##### Batch / Job Contract
 - Trigger: `schedule`(毎日 1 回、時刻は仮で JST 04:00)と `workflow_dispatch`。main のみ。`concurrency.group: cms-db-export`。
-- 処理: WIF で `cms-db-export` を impersonate → runner で Auth Proxy(`--auto-iam-authn`)を起動 → `pg_dump --format=custom --no-owner --no-privileges`(クライアントは 16 以上)→ R2 の `aramakisai-cms-db-exports` に `payload/<UTC 日時>.dump` で保管 → オブジェクトの存在とサイズを確認。
+- 処理: WIF で `cms-db-export` を impersonate → runner で Auth Proxy(`--auto-iam-authn`)を起動 → `pg_dump --format=custom --no-owner --no-privileges`(クライアントは本番サーバーと同じメジャー 16。本番 DB のメジャーを上げるときはここも上げる)→ R2 の `aramakisai-cms-db-exports` に `payload/<UTC 日時>.dump` で保管 → オブジェクトの存在とサイズを確認。
 - Output: custom 形式は空の PostgreSQL へ `pg_restore --no-owner` で復元できる(4.5)。
 - 失敗: どの段階で失敗してもジョブを失敗させ、Actions の実行ログに残す(4.4)。通知は S-5。ログにはデータ・値を出さない(公開リポジトリ)。
 - Idempotency: 同じ日に再実行しても別名で保存する。古いものはライフサイクルで消える。
