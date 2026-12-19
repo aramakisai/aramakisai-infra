@@ -162,6 +162,7 @@ resource "cloudflare_record" "spf" {
 # Google のドメイン所有確認 (Cloud Run ドメインマッピング用)。
 # cms-dev 等は CNAME で同名に TXT を置けないため、親ドメインの apex で確認する
 data "google_site_verification_token" "aramakisai_com" {
+  provider            = google.siteverification
   type                = "INET_DOMAIN"
   identifier          = "aramakisai.com"
   verification_method = "DNS_TXT"
@@ -177,6 +178,7 @@ resource "cloudflare_record" "google_site_verification" {
 }
 
 resource "google_site_verification_web_resource" "aramakisai_com" {
+  provider = google.siteverification
   site {
     type       = data.google_site_verification_token.aramakisai_com.type
     identifier = data.google_site_verification_token.aramakisai_com.identifier
