@@ -102,7 +102,7 @@
   - マネージドエクスポートの出力先は Cloud Storage。実行中は自動バックアップをブロックする。
   - pg_dump は自分より新しいメジャーのサーバーからダンプできない。
   - 実測(V-5、2026-12-19): インスタンス `cms`(db-f1-micro、PG 16.16)の `max_connections` は 25、`superuser_reserved_connections` は 3、`reserved_connections` は 0。利用可能は 22 で、design の ConnectionBudget の値と一致した。
-- **Implications**: PostgreSQL 16(移行元 16.8 と同じメジャー)・Enterprise を明示。`ssl_mode = TRUSTED_CLIENT_CERTIFICATE_REQUIRED` で 3.3(コネクタ経由に限る)をインスタンス側で強制する。エクスポートは pg_dump(クライアント 16 以上)を自前で取る。
+- **Implications**: PostgreSQL 16(移行元 16.8 と同じメジャー)・Enterprise を明示。`ssl_mode = TRUSTED_CLIENT_CERTIFICATE_REQUIRED` で 3.3(コネクタ経由に限る)をインスタンス側で強制する。エクスポートは pg_dump(本番サーバーと同じメジャー 16 のクライアント)を自前で取る。
 
 ### Cloud SQL: IAM DB 認証とロール
 - **Sources**: https://docs.cloud.google.com/sql/docs/postgres/iam-authentication 、 https://docs.cloud.google.com/sql/docs/postgres/add-manage-iam-users 、 https://docs.cloud.google.com/sql/docs/postgres/iam-logins 、 https://docs.cloud.google.com/sql/docs/postgres/users 、 https://raw.githubusercontent.com/hashicorp/terraform-provider-google/main/website/docs/r/sql_user.html.markdown 、 https://www.postgresql.org/docs/16/release-16.html 、 https://www.postgresql.org/docs/16/sql-alterdatabase.html 、 https://www.postgresql.org/docs/16/ddl-priv.html
