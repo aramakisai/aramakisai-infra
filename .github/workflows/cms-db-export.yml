@@ -63,11 +63,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
-          if [ "${major}" -lt 16 ]; then
-            echo "::error::pg_dump のメジャーバージョンが 16 未満"
+          # 新しいメジャーの pg_dump の出力は PG16 の pg_restore で読めないため、本番サーバーと同じ 16 に固定する
+          pg_dump_bin=/usr/lib/postgresql/16/bin/pg_dump
+          major="$("${pg_dump_bin}" --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
+          if [ "${major}" != 16 ]; then
+            echo "::error::pg_dump のメジャーバージョンが 16 でない"
             exit 1
           fi
+          echo "pg_dump: $("${pg_dump_bin}" --version)"
 
           ./cloud-sql-proxy --auto-iam-authn --address 127.0.0.1 --port 5432 "${SQL_INSTANCE}" >proxy.log 2>&1 &
           proxy_pid=$!
@@ -82,7 +85,7 @@ jobs:
 
           key="payload/$(date -u +%Y%m%dT%H%M%SZ).dump"
           # IAM DB 認証ではパスワードを使わない。Auth Proxy がトークンを差し込む
-          PGPASSWORD=unused pg_dump -h 127.0.0.1 -p 5432 -U "${DB_USER}" -d "${DB_NAME}" \
+          PGPASSWORD=unused "${pg_dump_bin}" -h 127.0.0.1 -p 5432 -U "${DB_USER}" -d "${DB_NAME}" \
             --format=custom --no-owner --no-privileges --file=export.dump
 
           local_size="$(stat -c %s export.dump)"
