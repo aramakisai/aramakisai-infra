@@ -30,7 +30,8 @@ env:
 
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    # ubuntu-latest は 26.04 以降で、標準アーカイブに postgresql-client-16 が無い
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     # main 以外のブランチのワークフロー定義でステージング更新を起動させない
     if: github.ref == 'refs/heads/main'
