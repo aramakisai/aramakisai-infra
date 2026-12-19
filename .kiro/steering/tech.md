@@ -250,7 +250,7 @@ eBPF ランタイム侵入検知（Falco）において、コントロールプ�
 
 ### Common Commands
 ```bash
-# IaC 差分確認 / 適用 (事前に gcloud auth application-default login)
+# IaC 差分確認 / 適用 (事前に gcloud auth application-default login --scopes=openid,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/sqlservice.login,https://www.googleapis.com/auth/siteverification)
 terraform -chdir=terraform plan
 terraform -chdir=terraform apply
 

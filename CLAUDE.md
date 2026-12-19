@@ -15,7 +15,8 @@ Terraform で Hetzner Cloud・Cloudflare・Tailscale を管理し、Ansible で 
 ### 1. Terraform (IaC)
 ```bash
 # 認証 (provider の認証値と一部の入力は GCP Secret Manager から読む)
-gcloud auth application-default login
+# siteverification はドメイン所有確認、sqlservice.login は Auth Proxy の IAM DB 認証に使う
+gcloud auth application-default login --scopes=openid,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/sqlservice.login,https://www.googleapis.com/auth/siteverification
 
 # 初期化
 cd terraform && terraform init
