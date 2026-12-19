@@ -82,7 +82,7 @@
 ### Research Needed(R-1〜R-10)の結論
 | ID | 項目 | 結論 | 状態 |
 |----|------|------|------|
-| R-1 | IAM の SA で owner のマイグレーション(DDL・所有)ができるか | 公式に明示なし。IAM ユーザーは通常の DB ロールで、`google_sql_user.database_roles` で既存ロールを割り当てられる。グループユーザーがオブジェクトを所有しうる前提の記述(削除前の reassign)はある。PG16 の `ALTER DATABASE ... OWNER TO` は CREATEDB と新 owner への SET ROLE が要り、CREATEROLE は ADMIN OPTION の無いロールを変更できない | 設計は「owner SA を DB の owner にする」で確定。可否は実機検証 V-1 |
+| R-1 | IAM の SA で owner のマイグレーション(DDL・所有)ができるか | 公式に明示なし。IAM ユーザーは通常の DB ロールで、`google_sql_user.database_roles` で既存ロールを割り当てられる。グループユーザーがオブジェクトを所有しうる前提の記述(削除前の reassign)はある。PG16 の `ALTER DATABASE ... OWNER TO` は実行ロール自身の CREATEDB(継承されない)と新 owner への SET ROLE が要り、CREATEROLE は ADMIN OPTION の無いロールを変更できない | 設計は「owner SA を DB の owner にする」で確定。可否は実機検証 V-1 |
 | R-2 | db-f1-micro の `max_connections` と予約接続 | 公式表は tiny(~0.5GB)が 25、db-f1-micro のメモリは 0.6GiB。表にマシンタイプ名は無い。`superuser_reserved_connections` と cloudsqladmin 用の予約数は未記載 | 接続予算は 25 を仮置き。実測は V-5 |
 | R-3 | Always Use HTTPS をホスト単位にできるか | できない(zone 全体の設定。Configuration Rules にも無い)。Cloudflare 公式は「一部だけ HTTPS にするなら Always Use HTTPS を有効にせず Single Redirect を使う」と案内。Free は 10 ルール | 会話で決定済み(zone でオフ + Single Redirect)。トークン権限の不足を実測(V-0) |
 | R-4 | Access 保護下の `cms-dev` の画像をブラウザが読めるか | 公式に画像の記述なし。アプリの cookie はホストごとに発行され、別ホストのトークンはそのホストへ到達したときに発行される。第三者 cookie はブラウザに遮断されうる | 実機検証 V-2 |
@@ -200,7 +200,7 @@
 - **Selected Approach**: 1。DB の owner 変更・`REVOKE CONNECT ... FROM PUBLIC`・`GRANT CONNECT` は運用者(`cloudsqlsuperuser` を割り当てた運用者グループ)が一度だけ実行する冪等な bootstrap SQL で行う。
 - **Rationale**: 2 は Payload の migrate が `SET ROLE` しないため、オブジェクトが SA の所有になり意味を持たない。3 はパスワードの保管が生じ 3.3 の IAM 認証から外れる。
 - **Trade-offs**: bootstrap SQL が Terraform 外に残る。DB を作り直したときは再実行が要る。
-- **Follow-up**: V-1 で可否を確認。不可なら design の分岐どおり 2 の変形(owner ロールを `database_roles` で付け、migrate の接続直後に `SET ROLE` する改修を web に追加)へ移る。
+- **Follow-up**: V-1 で可否を確認。owner 変更の拒否は運用者グループのロールへの SET ROLE で解消する。
 
 ### Decision: デプロイの順序とトラフィック切替
 - **Context**: 10.4・10.5・10.7・10.10。

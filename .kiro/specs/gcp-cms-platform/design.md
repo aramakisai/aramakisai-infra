@@ -470,8 +470,8 @@ flowchart TB
 
 ##### Batch / Job Contract(bootstrap.sql)
 - Trigger: データベースを作った直後に 1 回、運用者が `connect.sh` 経由で実行する(再実行しても同じ結果になる)。
-- Input: 対象データベース名、owner ロール名、CONNECT を与えるロール名の一覧(psql 変数)。
-- 処理: `ALTER DATABASE ... OWNER TO owner`、`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`、`GRANT CONNECT ON DATABASE ... TO` 一覧。
+- Input: 対象データベース名、owner ロール名、CONNECT を与えるロール名の一覧、運用者グループのロール名(psql 変数)。
+- 処理: `SET ROLE <運用者グループ>` の後に `ALTER DATABASE ... OWNER TO owner`、`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`、`GRANT CONNECT ON DATABASE ... TO` 一覧。PG16 の DB owner 変更は実行ロール自身の CREATEDB を要求し継承されないため、CREATEDB を持つ運用者グループのロールに切り替える。
 - テーブル・シーケンスの GRANT は bootstrap では行わず、毎デプロイの migrate ジョブ(CmsDeployPipeline)が行う。
 - Idempotency: すべての文が再実行で同じ状態に収束する。
 
@@ -479,6 +479,7 @@ flowchart TB
 
 **Implementation Notes**
 - Validation: 設計確定前に V-1 で可否を確認する(後述「設計確定前の実機検証」)。
+- owner が `cloudsqlsuperuser` でない DB は Cloud SQL Admin API(gcloud・Terraform)から削除できない。削除時は先に owner を `cloudsqlsuperuser` に戻す。
 
 #### ConnectionBudget
 | Field | Detail |
@@ -580,7 +581,7 @@ flowchart TB
 | CPU / メモリ | 1 vCPU / 512Mi(現行の limits に合わせる) | 同左 |
 | 課金 | request-based、startup CPU boost 有効 | 同左 |
 | probe | startup `/api/health` 5s×36、readiness 10s×6、liveness 10s×12(現行値) | 同左 |
-| ingress / 認証 | all、`allUsers` に run.invoker | 同左 |
+| ingress / 認証 | all、`invoker_iam_disabled = true`(組織ポリシー `iam.allowedPolicyMemberDomains` が allUsers への付与を拒否するため) | 同左 |
 | run.app URL | `default_uri_disabled = true`(ドメインマッピングの作成後) | 同左 |
 | リビジョンのラベル | `commit-sha`(CI が付ける) | 同左 |
 
@@ -867,7 +868,7 @@ interface CmsStagingGuardEnv {
 | ID | 検証内容 | 必要なリソース・操作 | 判定基準 | 結果ごとの設計 |
 |----|----------|----------------------|----------|----------------|
 | V-0 | Single Redirect の作成と Always Use HTTPS の Terraform 管理 | Terraform 用 Cloudflare トークンへ Zone > Single Redirect > Edit を追加(本番トークンの権限変更、ダッシュボード操作)。`cloudflare_zone_settings_override` の plan | entrypoint の GET が成功する。plan が `always_use_https` 以外を変更しない。apply 後に cms・cms-dev 以外の HTTP が 301 で HTTPS へ転送される | 成功: 本設計どおり。トークンに権限を足しても作成できない: 6.4 を満たせないため停止してユーザーに報告。plan が他の設定を書き戻す: Always Use HTTPS は Terraform 管理外とし、ダッシュボードで変更して tech.md に記録 |
-| V-1 | IAM の SA を DB の owner にしてマイグレーション・GRANT ができるか | Cloud SQL インスタンス(本番用を作成、課金開始)、試験用データベース、SA 2 つ | 運用者グループのユーザーが bootstrap.sql(owner 変更・CONNECT 整理)を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない | 成功: 本設計どおり。owner 変更が拒否される: owner ロールを NOLOGIN ロール(例 `payload_owner`)にして `database_roles` で migrator に付与し、web の migrate が接続直後に `SET ROLE payload_owner` する方式へ変える(CmsMigrateEnv に `DB_OWNER_ROLE` を追加) |
+| V-1 | 運用者グループのロールへ SET ROLE して bootstrap.sql を実行でき、migrator SA を DB owner にして migrate と GRANT ができるか | Cloud SQL インスタンス(本番用を作成、課金開始)、試験用データベース、SA 2 つ | 運用者グループのロールへ SET ROLE して bootstrap.sql を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない | 成功: 本設計どおり。owner 変更の拒否はグループロールへの SET ROLE で解消する |
 | V-2 | Access 保護下の cms-dev のメディアを、プレビュー(workers.dev)と dev のブラウザから表示できるか。サービストークンでの要求に `Cf-Access-Jwt-Assertion` が付くか | cms-dev 一式(ステージングの Cloud Run・ドメインマッピング・Access アプリ・サービストークン)、Chrome・Safari・Firefox の実ブラウザ | 各ブラウザでプレビュー・dev のページの CMS 画像が表示される(Access ログイン済みの状態、cms-dev へ直接アクセスしていない状態の両方)。サービストークンの要求でヘッダが付き JWT 検証を通る | 表示できる: `<img>` で直接読む。どれかで表示できない: FrontendStagingAccess の中継方式。ヘッダが付かない: サービストークンの要求を JWT 検証の対象から外す方式は 12.12 に反するため、停止してユーザーに報告 |
 | V-3 | proxied・Always Use HTTPS オフのまま、cms-dev のマネージド証明書が発行されるか | cms-dev のドメインマッピングと DNS(V-0 の後) | 24 時間以内に証明書が発行され、Cloudflare 経由で HTTPS が通る。DNS 作成から発行までの時間を記録する(P5 の停止時間と待機上限の根拠)。更新は発行から有効期限前の更新時期に再確認する(Runbook に確認日を記録) | 発行される: 本番も同じ構成。発行されない: 公開経路を LB(6.9 の構成)に変えて cms-dev で再検証し、本番も LB で切り替える(費用 $0.025/h が加わる)。proxied をやめる案は採らない |
 | V-4 | `@aws-sdk/client-s3` 3.1118 の既定 checksum で R2 へのアップロード・取得が通るか | ステージングの R2 とステージング CMS | 管理画面からの画像アップロードと表示、削除が成功する | 通る: 変更なし。失敗する: web が `WHEN_REQUIRED` を設定 |
