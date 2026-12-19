@@ -84,7 +84,7 @@ resource "google_secret_manager_secret_iam_member" "accessor" {
   project   = google_project.cms.project_id
   secret_id = google_secret_manager_secret.this[each.value.secret].secret_id
   role      = "roles/secretmanager.secretAccessor"
-  member = contains(keys(local.wif_pools), each.value.reader) ? (
+  member = try(local.wif_pools[each.value.reader].sa, "") == null ? (
     "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github[each.value.reader].name}/*"
     ) : (
     "serviceAccount:${google_service_account.cms[each.value.reader].email}"
