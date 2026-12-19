@@ -685,6 +685,7 @@ interface CmsStagingGuardEnv {
 - `cloudflare_zone_settings_override` に `always_use_https = "off"` の 1 キーだけを書く。
 - `cloudflare_ruleset`(kind zone、phase `http_request_dynamic_redirect`)に 1 ルール: 条件 `not ssl and not (http.host in {"cms.aramakisai.com" "cms-dev.aramakisai.com"})`、転送先の式 `concat("https://", http.host, http.request.uri.path)`、`preserve_query_string = true`、301。
 - 適用順: Single Redirect を先に作り、HTTP の転送が効いていることを確かめてから Always Use HTTPS をオフにする(HTTPS 転送が無い時間を作らない)。
+- `cms` は P5 の DNS 切替まで Tunnel 経由の旧 CMS を指し、除外すると旧 CMS が HTTP のまま応答する。そのため P5 までの条件は `cms-dev` だけを除外し、`cms` は DNS を `ghs.googlehosted.com` へ変えるのと同じ apply で除外に加える。
 - 前提(V-0): Terraform 用トークンへの Zone > Single Redirect > Edit の追加(現在は GET も拒否)。
 
 **Contracts**: State [x]

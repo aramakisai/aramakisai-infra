@@ -246,7 +246,7 @@
   - _Requirements: 7.2, 7.3, 9.1, 9.2, 9.3, 9.4, 9.5_
 
 - [ ] 6.3 `cms.aramakisai.com` をドメインマッピングへ切り替える
-  - `cms` のドメインマッピングを作り、DNS レコードを Tunnel から `ghs.googlehosted.com` へ proxied のまま変える
+  - `cms` のドメインマッピングを作り、DNS レコードを Tunnel から `ghs.googlehosted.com` へ proxied のまま変え、同じ apply で HTTP→HTTPS の Single Redirect の除外に `cms` を加える
   - マネージド証明書の発行を待ち、Runbook の待機上限を超えたら DNS を Tunnel に戻し、replicas を戻すコミットで旧 CMS を再開する
   - 発行後に `cms-prod` の run.app の URL を無効にする
   - 完了状態: `https://cms.aramakisai.com` が Cloudflare 経由で `cms-prod` から応答している
