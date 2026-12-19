@@ -5,7 +5,7 @@ locals {
 
 # ArgoCD UI
 resource "cloudflare_record" "argocd" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "argocd"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -15,7 +15,7 @@ resource "cloudflare_record" "argocd" {
 
 # Authentik IdP
 resource "cloudflare_record" "idp" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "idp"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -34,7 +34,7 @@ resource "cloudflare_record" "idp" {
 # 旧サーバーは Host: aramakisai.com の HTTPS にだけ 2025 年版を返すため、直接アクセスでは使えない。
 # zone の SSL モードは Full のため、旧サーバーの証明書が期限切れでも接続できる。
 resource "cloudflare_record" "origin_2025" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "origin-2025"
   value   = "114.184.247.100"
   type    = "A"
@@ -44,7 +44,7 @@ resource "cloudflare_record" "origin_2025" {
 
 # Room Presence Tracker (実行委員室 在室管理)
 resource "cloudflare_record" "presence" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "presence"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -54,7 +54,7 @@ resource "cloudflare_record" "presence" {
 
 # Vaultwarden (Password Manager)
 resource "cloudflare_record" "vault" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "vault"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -64,7 +64,7 @@ resource "cloudflare_record" "vault" {
 
 # 実行委員ポータル・運用ダッシュボード
 resource "cloudflare_record" "dash" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "dash"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -77,7 +77,7 @@ resource "cloudflare_record" "dash" {
 # api.aramakisai.com/assets/<uuid> の 9 件を CMS media URL へ転送するために
 # レコード自体は残す
 resource "cloudflare_record" "api" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "api"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -87,7 +87,7 @@ resource "cloudflare_record" "api" {
 
 # Production CMS (Payload)
 resource "cloudflare_record" "cms" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "cms"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -108,7 +108,7 @@ resource "cloudflare_record" "cms" {
 #
 # proxied = false: Cloudflare プロキシは SMTP/IMAP を中継できない
 resource "cloudflare_record" "mail_prod_node_1" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "mail"
   value   = hcloud_server.nodes["prod-node-1"].ipv6_address
   type    = "AAAA"
@@ -117,7 +117,7 @@ resource "cloudflare_record" "mail_prod_node_1" {
 }
 
 resource "cloudflare_record" "mail_prod_node_1_ipv4" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "mail"
   value   = hcloud_server.nodes["prod-node-1"].ipv4_address
   type    = "A"
@@ -140,7 +140,7 @@ resource "hcloud_rdns" "mail_ipv6" {
 
 # MX レコード: aramakisai.com のメールを mail.aramakisai.com に転送
 resource "cloudflare_record" "mx" {
-  zone_id  = var.cloudflare_zone_id
+  zone_id  = local.tf_inputs.cloudflare_zone_id
   name     = "@"
   value    = "mail.aramakisai.com"
   type     = "MX"
@@ -151,7 +151,7 @@ resource "cloudflare_record" "mx" {
 
 # SPF (ドメイン全体): MX で許可されたサーバーからの送信を許可
 resource "cloudflare_record" "spf" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "@"
   value   = "v=spf1 mx -all"
   type    = "TXT"
@@ -161,7 +161,7 @@ resource "cloudflare_record" "spf" {
 
 # SPF (mail サブドメイン): mail.aramakisai.com 自体からの送信を許可
 resource "cloudflare_record" "spf_mail" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "mail"
   value   = "v=spf1 a -all"
   type    = "TXT"
@@ -171,7 +171,7 @@ resource "cloudflare_record" "spf_mail" {
 
 # DMARC: SPF/DKIM 失敗時は reject、集計・フォレンジックレポートを postmaster@ に送信
 resource "cloudflare_record" "dmarc" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "_dmarc"
   value   = "v=DMARC1; p=reject; rua=mailto:postmaster@aramakisai.com; ruf=mailto:postmaster@aramakisai.com" # confidential:allow
   type    = "TXT"
@@ -184,7 +184,7 @@ resource "cloudflare_record" "dmarc" {
 # ============================================================
 
 resource "cloudflare_record" "dkim" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "mail._domainkey"
   value   = "v=DKIM1; h=sha256; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5B0r+Gw8taECJlZrSjeqpu7ofGRvKguAY03NgLIOdRctFfX95Dn0/IF+ujCGPC7u5qFaPw/AomifYmuZ9f4+eNtQCu3IkJdLiF1SEQHgfWZKezPGmeH+Bd7VyvjkVCJZe2KJNiN4HNc0pCXRt437mSr2xid1pug4niUUe3wiwDveio75+tOpAxdP4sbgmd6/RJbtKhSF/cZ1HCKe/yEjN59a3f1ebzOtJTGImEbz6jvb8IB7U3F82tBKaCSpp11jl8P3Z+SmmcPG278D4E5o2/W0YpwDkqxafMzhqH2yG4LR9spoq4szxQaExHpYeg2pJZU9w5KzpR+0zi5U7WM0AQIDAQAB"
   type    = "TXT"
@@ -197,7 +197,7 @@ resource "cloudflare_record" "dkim" {
 # ============================================================
 
 resource "cloudflare_record" "smtp_tls" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "_smtp._tls"
   value   = "v=TLSRPTv1; rua=mailto:postmaster@aramakisai.com" # confidential:allow
   type    = "TXT"
@@ -212,7 +212,7 @@ resource "cloudflare_record" "smtp_tls" {
 # Roundcube Webmail: https://webmail.aramakisai.com
 # Roundcube 自身が Authentik OAuth2 で保護 → Tunnel → roundcube Pod
 resource "cloudflare_record" "webmail" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "webmail"
   value   = local.tunnel_cname
   type    = "CNAME"
@@ -222,7 +222,7 @@ resource "cloudflare_record" "webmail" {
 
 # Thunderbird 系: https://autoconfig.aramakisai.com/mail/config-v1.1.xml
 resource "cloudflare_record" "autoconfig" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "autoconfig"
   value   = "mail.aramakisai.com"
   type    = "CNAME"
@@ -232,7 +232,7 @@ resource "cloudflare_record" "autoconfig" {
 
 # Outlook 系: https://autodiscover.aramakisai.com/autodiscover/autodiscover.xml
 resource "cloudflare_record" "autodiscover" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "autodiscover"
   value   = "mail.aramakisai.com"
   type    = "CNAME"
@@ -245,7 +245,7 @@ resource "cloudflare_record" "autodiscover" {
 # ============================================================
 
 resource "cloudflare_record" "srv_imaps" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "_imaps._tcp"
   type    = "SRV"
   proxied = false
@@ -259,7 +259,7 @@ resource "cloudflare_record" "srv_imaps" {
 }
 
 resource "cloudflare_record" "srv_imap" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "_imap._tcp"
   type    = "SRV"
   proxied = false
@@ -273,7 +273,7 @@ resource "cloudflare_record" "srv_imap" {
 }
 
 resource "cloudflare_record" "srv_submissions" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "_submissions._tcp"
   type    = "SRV"
   proxied = false
@@ -287,7 +287,7 @@ resource "cloudflare_record" "srv_submissions" {
 }
 
 resource "cloudflare_record" "srv_submission" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "_submission._tcp"
   type    = "SRV"
   proxied = false
@@ -326,8 +326,8 @@ resource "cloudflare_record" "srv_submission" {
 #       を実行して state に取り込むこと。
 
 resource "cloudflare_workers_domain" "aramakisai_web_dev" {
-  account_id  = var.cloudflare_account_id
-  zone_id     = var.cloudflare_zone_id
+  account_id  = local.tf_inputs.cloudflare_account_id
+  zone_id     = local.tf_inputs.cloudflare_zone_id
   hostname    = "dev.aramakisai.com"
   service     = "aramakisai-web-dev"
   environment = "production"
@@ -338,8 +338,8 @@ resource "cloudflare_workers_domain" "aramakisai_web_dev" {
 # これにより aramakisai.com を Workers 本番デプロイ (aramakisai-web, main ブランチ
 # push で自動デプロイ) へ切り替える。
 resource "cloudflare_workers_domain" "aramakisai_web_prod" {
-  account_id  = var.cloudflare_account_id
-  zone_id     = var.cloudflare_zone_id
+  account_id  = local.tf_inputs.cloudflare_account_id
+  zone_id     = local.tf_inputs.cloudflare_zone_id
   hostname    = "aramakisai.com"
   service     = "aramakisai-web"
   environment = "production"
@@ -347,8 +347,8 @@ resource "cloudflare_workers_domain" "aramakisai_web_prod" {
 
 # シフト管理アプリ (aramakisai-shifuto リポジトリ, wrangler deploy)
 resource "cloudflare_workers_domain" "aramakisai_shifuto" {
-  account_id  = var.cloudflare_account_id
-  zone_id     = var.cloudflare_zone_id
+  account_id  = local.tf_inputs.cloudflare_account_id
+  zone_id     = local.tf_inputs.cloudflare_zone_id
   hostname    = "shift.aramakisai.com"
   service     = "aramakisai-shifuto"
   environment = "production"
@@ -356,8 +356,8 @@ resource "cloudflare_workers_domain" "aramakisai_shifuto" {
 
 # 唐揚げ注文アプリ (karaage-order リポジトリ, CI で wrangler deploy)
 resource "cloudflare_workers_domain" "karaage_order" {
-  account_id  = var.cloudflare_account_id
-  zone_id     = var.cloudflare_zone_id
+  account_id  = local.tf_inputs.cloudflare_account_id
+  zone_id     = local.tf_inputs.cloudflare_zone_id
   hostname    = "karaage.aramakisai.com"
   service     = "karaage-order"
   environment = "production"
@@ -369,7 +369,7 @@ resource "cloudflare_workers_domain" "karaage_order" {
 
 # Discord bot。手作業で作成した既存レコードは allow_overwrite で上書きして切り替える
 resource "cloudflare_record" "arachan_bot" {
-  zone_id         = var.cloudflare_zone_id
+  zone_id         = local.tf_inputs.cloudflare_zone_id
   name            = "arachan-bot"
   value           = "${cloudflare_zero_trust_tunnel_cloudflared.server.id}.cfargotunnel.com"
   type            = "CNAME"

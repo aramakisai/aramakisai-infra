@@ -126,17 +126,18 @@ cloud {
 
 ### 3. Terraform 初期化・適用
 
-`infisical run` を使用して、Infisical に保存されている環境変数（`TF_VAR_*` など）を注入しながら実行します。
+provider の認証値と入力値は Terraform が GCP Secret Manager (`tf_*`) から読むため、事前に `gcloud auth application-default login` を実行します。
 
 ```bash
+gcloud auth application-default login
 cd terraform
 terraform init
 
 # 差分確認
-infisical run --env=prod -- terraform plan
+terraform plan
 
 # 適用 (ノード作成 → Ansible 自動実行)
-infisical run --env=prod -- terraform apply
+terraform apply
 ```
 
 `terraform apply` は以下を自動で実行する:
@@ -236,7 +237,7 @@ make kubectl ARGS="get pods -A"          # kubectl --context aramakisai-prod
 
 正本は `terraform/tailscale-acl.hujson.tftpl` で、`tailscale_acl.this` が適用する。Admin console では編集しない。
 
-- 変更手順: tftpl を編集して PR → マージ後に `infisical run --env=prod -- terraform apply -target=tailscale_acl.this`。ファイル内の `tests` は適用時 (保存時) に検証され、満たさない policy は拒否される。
+- 変更手順: tftpl を編集して PR → マージ後に `terraform apply -target=tailscale_acl.this`。ファイル内の `tests` は適用時 (保存時) に検証され、満たさない policy は拒否される。
 - tagOwners の個人アカウントは sensitive 変数 `tailscale_acl_owner_email` (Infisical の `TF_VAR_tailscale_acl_owner_email`) で注入する。リポジトリには書かない。
 - grants は許可リスト方式で、全許可は置かない。人の端末 (`autogroup:member`) から `tag:k3s-node`・自分の端末・`tag:scaletest` へは全ポート、`tag:ci` から `tag:k3s-node` へは tcp 22・6443・10250 のみ許可する。`tag:k3s-node` と `tag:scaletest` 発の許可はない。
 - 新たな tailnet 経路を足すときは、grants と `tests` の両方を更新する。

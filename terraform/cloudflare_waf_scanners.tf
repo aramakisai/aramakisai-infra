@@ -14,7 +14,7 @@
 # この 2 パスは Cloudflare Access (access.tf の aramakisai_2025_wp_admin) で保護済みで、
 # 許可されたユーザー以外は WAF に到達する前に Access で止まるため。xmlrpc.php 等の他の /2025/*.php は遮断のまま。
 resource "cloudflare_ruleset" "waf_block_scanners" {
-  zone_id = var.cloudflare_zone_id
+  zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "default" # zone phase entrypoint の name は固定
   kind    = "zone"
   phase   = "http_request_firewall_custom"

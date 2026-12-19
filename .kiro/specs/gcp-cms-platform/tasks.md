@@ -108,7 +108,7 @@
   - 完了状態: 2.8 の器のうち人が持つ値の全シークレットにバージョンがあり、作業の記録・ログに値が出ていない
   - _Requirements: 5.3, 5.9_
 
-- [ ] 3.2 Terraform が自身のシークレットを Secret Manager から読むようにする
+- [x] 3.2 Terraform が自身のシークレットを Secret Manager から読むようにする
   - provider の認証値(Cloudflare・hcloud・Tailscale・UptimeRobot・Healthchecks.io・Netdata)を ephemeral の secret version で読み、provider ブロックへ渡す
   - リソース引数に要る値(現行の `TF_VAR_*` 由来)を data source で読む参照に置き換える
   - 既定値の無い非機密の入力(`cloudflare_account_id`・`cloudflare_zone_id`・`ssh_public_key`・`ci_ssh_public_key`・`netdata_space_id`)の器 `tf_TF_VAR_<name>` を gcp_secrets.tf に加えて apply し、値を 3.1 と同じ手順で登録してから data source で読む

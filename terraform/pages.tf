@@ -8,7 +8,7 @@
 # ============================================================
 
 resource "cloudflare_pages_project" "aramakisai_web" {
-  account_id        = var.cloudflare_account_id
+  account_id        = local.tf_inputs.cloudflare_account_id
   name              = "aramakisai-web"
   production_branch = "main"
 

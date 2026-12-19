@@ -1,11 +1,11 @@
 resource "cloudflare_zero_trust_tunnel_cloudflared" "main" {
-  account_id = var.cloudflare_account_id
+  account_id = local.tf_inputs.cloudflare_account_id
   name       = "aramakisai-k3s"
-  secret     = base64encode(var.cf_tunnel_secret)
+  secret     = base64encode(local.tf_inputs.cf_tunnel_secret)
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared_config" "main" {
-  account_id = var.cloudflare_account_id
+  account_id = local.tf_inputs.cloudflare_account_id
   tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.main.id
 
   config {
@@ -90,13 +90,13 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "main" {
 # ============================================================
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "server" {
-  account_id = var.cloudflare_account_id
+  account_id = local.tf_inputs.cloudflare_account_id
   name       = "aramakisai-server-v2"
-  secret     = base64encode(var.cf_server_tunnel_secret)
+  secret     = base64encode(local.tf_inputs.cf_server_tunnel_secret)
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared_config" "server" {
-  account_id = var.cloudflare_account_id
+  account_id = local.tf_inputs.cloudflare_account_id
   tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.server.id
 
   config {
