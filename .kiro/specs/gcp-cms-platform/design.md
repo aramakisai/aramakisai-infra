@@ -659,7 +659,7 @@ interface CmsStagingGuardEnv {
 - 直列化: 本番は `concurrency.group: cms-deploy-prod`、ステージングは `cms-deploy-staging`、どちらも `cancel-in-progress: false`(10.10)。
 - 稼働中のコミットの確認(10.9): `gcloud run services describe cms-prod` のトラフィック先リビジョンのラベル `commit-sha` とイメージの tag・digest。運用者グループは閲覧権限を持つ。
 - ロールバック(10.8): `gcloud run services update-traffic cms-prod --to-revisions <直前のリビジョン>=100`。限界: マイグレーションは戻らない。旧リビジョンが新スキーマで動くのは、変更が追加のみの場合に限る(web の `cms-schema-check.yml` が破壊的変更を検出する。`breaking-change-acknowledged` で通した変更ではロールバックが成立しない場合がある)。次の通常デプロイでトラフィックは最新に戻る。
-- 移行期間(4.3 のマージから P5 の切替まで): `cms-ci.yml` の bump PR ジョブは 4.3 の PR で削除する。新しいイメージは K3s の env(`DATABASE_URL`)で動かないため、K3s 上の本番 CMS は削除時点で bump 済みのイメージのまま切替まで固定し、その間の CMS のコード変更は本番に出さない。
+- 移行期間(4.3 のマージから P5 の切替まで): `cms-ci.yml` の bump PR ジョブは 4.3 の PR で削除する。新しいイメージは K3s の env(`DATABASE_URL`)で動かないため、K3s 上の本番 CMS は削除時点で bump 済みのイメージのまま切替まで固定し、その間の CMS のコード変更は本番に出さない。 デプロイジョブ(4.12)とプレビュー・dev の参照先変更(4.9)は、PR 上でステージングへのデプロイまで検証したうえで、P5 で本番データの移行(6.2)とステージング更新(4.15 の実行)が済んでからマージする。早くマージすると、main への push が未作成または切替前の `cms-prod` へデプロイし、プレビューの e2e がデータの無いステージングを参照して失敗するため。
 - ステージングの注意: 共有の 1 つのため、最後にデプロイした PR が反映される。未マージの PR のマイグレーションがステージング DB に残ることがあり、ステージング更新(12.6)で本番の状態に戻す。
 
 **Contracts**: Batch [x]
