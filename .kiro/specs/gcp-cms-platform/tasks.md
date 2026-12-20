@@ -221,6 +221,7 @@
   - 遮断されるべき経路: ステージングの runtime・migrator で `payload` への接続が拒否される、ステージングの R2 キーで本番バケットへの書き込みが拒否される、`cms-staging-deployer` で `cms-prod` の更新が拒否される、`cms-prod-deploy` のプールに PR の実行からトークン交換できない
   - 通るべき経路: 運用者の手元接続、プレビュー Worker のサービストークン、人の Access ログイン
   - 完了状態: 各経路の拒否・成功が実測で記録されている
+  - 結果(2026-12-20): ステージングの R2 キーで本番バケットへの PUT は AccessDenied(ステージングのバケットへは成功)。ステージングの runtime・migrator は `has_database_privilege` で `payload` の CONNECT が無く `payload_staging` にはある(運用者は SA を impersonate できないため接続の試行はしていない)。`cms-prod`・`cms-prod-migrate` の IAM は `cms-prod-deployer` の run.developer だけで、`cms-staging-deployer` にはプロジェクトのロールも無い。`cms-prod-deploy` のプロバイダ条件は main への push・workflow_dispatch に限られ、PR の実行は `cms-staging-deploy` で認証している。運用者の手元接続とプレビューのサービストークン(200、無しは Access へ 302)は成功。人の Access ログインは未実測
   - _Requirements: 1.3, 5.10, 10.2, 12.9, 12.10_
 
 - [ ] 4.15 マスク定義とステージング更新のワークフローを作る
