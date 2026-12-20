@@ -183,7 +183,7 @@
   - プレビュー(`*.workers.dev`)と dev の Worker のビルド時の CMS の URL を `https://cms-dev.aramakisai.com` にし、サーバー側の取得にサービストークンのヘッダを付ける(FrontendStagingAccess)
   - `ci_CMS_DEV_ACCESS_CLIENT_ID`・`ci_CMS_DEV_ACCESS_CLIENT_SECRET` を `web-ci-pr` プールで Secret Manager から取得し、`--secrets-file` で Worker の secret に渡す
   - ブラウザからのメディアは現行どおり CMS の URL を `<img>` に出す。表示できなかった場合の中継方式は 4.10 の V-2 の結果で決める
-  - 完了状態: aramakisai-web の dev にマージされ、プレビュー・dev のデプロイに反映されている
+  - 完了状態: PR 上でプレビューのデプロイとサービストークンの付与が通り、6.2 とステージング更新の後に aramakisai-web の dev にマージされ、プレビュー・dev のデプロイに反映されている
   - _Requirements: 12.5, 12.13, 12.14_
 
 - [ ] 4.10 V-2 を実施し、ステージングの Access 保護とメディア表示の方式を確定する
@@ -207,7 +207,7 @@
   - runner・migrate の 2 イメージを GHCR に `:<commit sha>` で push し、push 結果の digest で以降を指定する
   - WIF で deployer SA を impersonate → migrate ジョブのイメージを migrate の digest に更新 → `gcloud run jobs execute --wait` → 成功時だけ `gcloud run deploy --image <runner digest> --labels commit-sha=<sha>`
   - `concurrency.group` は本番 `cms-deploy-prod`、ステージング `cms-deploy-staging`、どちらも `cancel-in-progress: false`
-  - 完了状態: aramakisai-web の main にマージされ、`cms-ci.yml` が CmsDeployPipeline の契約を満たしている
+  - 完了状態: PR 上でステージングへのデプロイが通り、6.2 の後に aramakisai-web の main にマージされ、`cms-ci.yml` が CmsDeployPipeline の契約を満たしている
   - _Requirements: 10.4, 10.5, 10.6, 10.7, 10.9, 10.10, 12.4_
 
 - [ ] 4.13 ステージングでデプロイパイプラインを検証する
@@ -277,6 +277,7 @@
   - CNPG の `payload` を `pg_dump --format=custom` で取得し、`payload` へ `pg_restore --no-owner --role=cms-prod-migrator` で復元して全テーブルの行数を比較する
   - メディアを同期し、本番の migrate ジョブを実行してから `cms-prod` をデプロイする
   - 復元・確認が失敗したら、DNS は Tunnel のまま `cms`・`cms-worker` の replicas を戻すコミットで旧 CMS を再開する
+  - 移行の成功後、ステージング更新(4.15)を実行し、4.9・4.12 の PR をマージする
   - 完了状態: 行数とメディアの数・サイズが移行元と一致し、`cms-prod` が新 DB で稼働している(または切り戻しで旧 CMS が再開している)
   - _Requirements: 7.2, 7.3, 9.1, 9.2, 9.3, 9.4, 9.5_
 
