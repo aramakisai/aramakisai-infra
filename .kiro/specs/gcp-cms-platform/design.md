@@ -636,7 +636,7 @@ interface CmsStagingGuardEnv {
   readonly CF_ACCESS_AUD: string;         // ステージングのみ。cms-dev アプリの AUD
 }
 ```
-- Preconditions: DB 接続はコネクタ(`authType: 'IAM'`、`ipType: 'PUBLIC'`)で行い、パスワードを使わない。`DATABASE_URL` は廃止する。
+- Preconditions: 本番・ステージングの DB 接続はコネクタ(`authType: 'IAM'`、`ipType: 'PUBLIC'`)で行い、パスワードを使わない。Cloud Run には `DATABASE_URL` を渡さない。`CLOUD_SQL_INSTANCE` が未設定のとき(ローカルの docker-compose・CI の使い捨て DB・統合テスト・手元スクリプト)に限り `DATABASE_URL` で接続する。
 - Postconditions: 実行時の CMS は `DB_USER` = runtime SA で接続する(3.5)。
 - そのほかの env: `PAYLOAD_SECRET`・`CLOUDFLARE_PURGE_TOKEN`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET` は secret、`CLOUDFLARE_ZONE_ID`・`SIGNAGE_NOTIFY_URL`・`NODE_ENV`・`CMS_JOBS_AUTORUN=false`・`CMS_PUBLIC_URL`・`CMS_CORS_ORIGINS` は通常の env。ログイン(S-2)と SMTP(S-3)の env はそれぞれの spec が定め、本 spec は器と受け渡しだけを持つ。
 - 持ち込まない: `SIGNAGE_QUAKE_URL`・`SIGNAGE_QUAKE_TOKEN`・`OPS_PARKING_HEALTH_TOKEN`・`GEMINI_API_KEY`・`PARKING_CAMERA_DISCORD_WEBHOOK_URL`。
@@ -655,7 +655,7 @@ interface CmsStagingGuardEnv {
 ##### Batch / Job Contract
 - Trigger: `cms-ci.yml` の `push`(main)・`workflow_dispatch` → 本番。`pull_request`(同一リポジトリのブランチ)→ ステージング。infra への bump PR は廃止(10.7)。GitHub Environment の承認は入れない。
 - Input: verify 済みのコミット。runner・migrate の 2 イメージを GHCR に `:<commit sha>` で push し、push 結果の digest で以降を指定する(10.6)。
-- 手順: (1) WIF で deployer SA を impersonate、(2) migrate ジョブのイメージを migrate の digest に更新、(3) `gcloud run jobs execute --wait`(ジョブ内で migrate → `DB_RUNTIME_ROLE` への DML と DEFAULT PRIVILEGES・`DB_READER_ROLES` への SELECT → `ANALYZE` を順に実行し、"Done." の確認を含めいずれかが失敗すれば非 0 で終わる)、(4) 成功時だけ `gcloud run deploy --image <runner digest> --labels commit-sha=<sha>`(10.4・10.5)。
+- 手順: (1) WIF で deployer SA を impersonate、(2) migrate ジョブのイメージを migrate の digest に更新、(3) `gcloud run jobs execute --wait`(ジョブ内で migrate → `DB_RUNTIME_ROLE` への DML(`public` の USAGE、表の SELECT/INSERT/UPDATE/DELETE、sequence の USAGE/SELECT/UPDATE)と DEFAULT PRIVILEGES・`DB_READER_ROLES` への SELECT → `ANALYZE` を順に実行し、"Done." の確認を含めいずれかが失敗すれば非 0 で終わる)、(4) 成功時だけ `gcloud run deploy --image <runner digest> --labels commit-sha=<sha>`(10.4・10.5)。
 - 直列化: 本番は `concurrency.group: cms-deploy-prod`、ステージングは `cms-deploy-staging`、どちらも `cancel-in-progress: false`(10.10)。
 - 稼働中のコミットの確認(10.9): `gcloud run services describe cms-prod` のトラフィック先リビジョンのラベル `commit-sha` とイメージの tag・digest。運用者グループは閲覧権限を持つ。
 - ロールバック(10.8): `gcloud run services update-traffic cms-prod --to-revisions <直前のリビジョン>=100`。限界: マイグレーションは戻らない。旧リビジョンが新スキーマで動くのは、変更が追加のみの場合に限る(web の `cms-schema-check.yml` が破壊的変更を検出する。`breaking-change-acknowledged` で通した変更ではロールバックが成立しない場合がある)。次の通常デプロイでトラフィックは最新に戻る。
