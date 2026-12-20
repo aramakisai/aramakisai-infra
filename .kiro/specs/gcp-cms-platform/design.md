@@ -593,7 +593,7 @@ flowchart TB
 | 課金 | request-based、startup CPU boost 有効 | 同左 |
 | probe | startup `/api/health` 5s×36、readiness 10s×3(Cloud Run の上限 3)、liveness 10s×12(readiness 以外は現行値) | 同左 |
 | ingress / 認証 | all、`invoker_iam_disabled = true`(組織ポリシー `iam.allowedPolicyMemberDomains` が allUsers への付与を拒否するため) | 同左 |
-| run.app URL | `default_uri_disabled = true`(ドメインマッピングの作成後) | 同左 |
+| run.app URL | `default_uri_disabled = true`(作成時から。公開状態の run.app から、migrate 後の空の DB に初回管理者を作られないようにする) | `default_uri_disabled = true`(ドメインマッピングの作成後) |
 | リビジョンのラベル | `commit-sha`(CI が付ける) | 同左 |
 
 - ジョブ `cms-prod-migrate`・`cms-staging-migrate`: SA は各 migrator、タスク 1・再試行 0(ジョブ内の migrate が自前で 3 回試行する現行の判定を引き継ぐ)、タイムアウト 15 分。
