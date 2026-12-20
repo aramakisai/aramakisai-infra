@@ -2,7 +2,7 @@
 
 本計画は design.md の Migration Strategy の段階 P0〜P7 に沿って並べる。大タスク 1 が P0、2 が P1、3 が P2、4 が P3、5 が P4、6 が P5、7 が P6、8 が P7 に対応する。
 
-- **web 側の作業**: design の Out of Boundary にある aramakisai-web の改修(コネクタ化、migrate ジョブでの GRANT・ANALYZE、`cms-ci.yml` のデプロイジョブ、ステージング CMS の Access JWT 検証、frontend の参照先とサービストークン、web のワークフロー・手元スクリプトの Secret Manager 化、駐車場・緊急地震速報の撤去)は本計画に含めない。各タスクには、前提にする web 側の契約を「前提(web)」として 1 行で書く。
+- **web 側の作業**: aramakisai-web の改修も本計画に含め、該当タスクの見出しの末尾に `(aramakisai-web)` を付ける。駐車場・緊急地震速報の撤去は discontinued-features-removal の範囲で、本計画に含めない。
 - **公開リポジトリへの配慮**: 成果物・コミット・PR 本文・検証記録に、本番の件数・人数、シークレット値、内部 URL、ホームパスを書かない。
 - **仮の値**: design で「仮」とされている値(バックアップ保持世代、エクスポートの時刻と保持期間、`cms-prod` の最大インスタンス数等)は、確定の手順(V-5 等)を経るまで仮として扱う。
 
@@ -132,26 +132,45 @@
   - 完了状態: 運用者が Infisical を使わず自身の GCP 権限だけで `payload` に接続でき、bootstrap SQL を 2 回実行しても結果が変わらない
   - _Requirements: 3.4, 5.8, 11.2, 11.3_
 
-- [ ] 4.3 V-1 と V-5 を実施し、ロールモデルと接続予算を確定する
+- [ ] 4.3 CMS の DB 接続を Cloud SQL コネクタ(IAM 認証)に変える(aramakisai-web)
+  - `cms/src/payload.config.ts` の `DATABASE_URL` の読み取りを、CmsRuntimeEnv の `CLOUD_SQL_INSTANCE`・`DB_USER`・`DB_NAME` とコネクタ(`authType: 'IAM'`、`ipType: 'PUBLIC'`)に置き換える。パスワードを使わず、`DATABASE_URL` を廃止する
+  - プール上限を `DB_POOL_MAX` で渡す。`cms/src/db/read-replica.ts` の接続文字列による判定をやめる
+  - CMS と migrate が CmsRuntimeEnv・CmsMigrateEnv を満たす
+  - 同じ PR で `cms-ci.yml` の infra への bump PR ジョブを削除し、K3s 上の本番 CMS を切替まで現行イメージに固定する
+  - 完了状態: aramakisai-web の main にマージされ、GHCR に CmsRuntimeEnv・CmsMigrateEnv を満たすイメージがあり、infra へ bump PR が出ない
+  - _Requirements: 3.3, 3.5, 3.6, 5.4, 10.7_
+
+- [ ] 4.4 migrate ジョブで migrate → GRANT → ANALYZE を行う(aramakisai-web)
+  - migrate イメージが CmsMigrateEnv(`DB_RUNTIME_ROLE`・`DB_READER_ROLES`)で動き、`payload migrate` の後に `DB_RUNTIME_ROLE` への DML と DEFAULT PRIVILEGES、`DB_READER_ROLES` への SELECT を GRANT し、続けて `ANALYZE` を実行する
+  - "Done." の確認を含め、いずれかが失敗すればジョブが非 0 で終わる
+  - 完了状態: aramakisai-web の main にマージされ、GHCR に CmsRuntimeEnv・CmsMigrateEnv を満たすイメージがある
+  - _Requirements: 3.4, 10.4_
+
+- [ ] 4.5 V-1 と V-5 を実施し、ロールモデルと接続予算を確定する
   - 3 データベースに bootstrap SQL を適用し、DbRoleModel の表どおりの owner と CONNECT にする
   - V-1 判定基準: 運用者グループのロールへ SET ROLE して bootstrap SQL(owner 変更・CONNECT 整理)を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない
   - V-1 分岐: 成功なら本設計どおり。owner 変更の拒否はグループロールへの SET ROLE で解消する
   - V-5 判定基準: `pg_settings` の `max_connections`・`superuser_reserved_connections`・`reserved_connections` を記録する
   - V-5 の結果で ConnectionBudget の表と `cms-prod` の最大インスタンス数を確定し、design の表と Terraform の値を更新する。予約接続が増えていれば `cms-prod` の最大インスタンス数か `DB_POOL_MAX` を下げる
-  - 前提(web): migrate が CmsMigrateEnv(コネクタ接続、`DB_RUNTIME_ROLE`・`DB_READER_ROLES`)で動くこと
   - 完了状態: V-1・V-5 の結果と採った分岐が記録され、全利用者の接続上限の合計が `max_connections` − 予約接続以下で確定している
+  - _Depends: 4.3, 4.4_
   - _Requirements: 2.3, 3.4, 3.6, 12.10_
 
-- [ ] 4.4 ステージングの Cloud Run サービスと migrate ジョブを定義する
+- [ ] 4.6 ステージング CMS で Access JWT を検証する(aramakisai-web)
+  - 全要求で `Cf-Access-Jwt-Assertion` を CmsStagingGuardEnv の `CF_ACCESS_TEAM_DOMAIN` の公開鍵と `CF_ACCESS_AUD` で検証し、無効なら 403 を返す(StagingAccessGuard)。`/api/health` は対象外
+  - 完了状態: aramakisai-web の main にマージされ、GHCR に CmsStagingGuardEnv を満たすイメージがある
+  - _Requirements: 12.12, 12.13_
+
+- [ ] 4.7 ステージングの Cloud Run サービスと migrate ジョブを定義する
   - `cms-staging`: SA `cms-staging-runtime`、min 0 / max 1(サービス単位)、1 vCPU / 512Mi、request-based 課金・startup CPU boost、probe(startup `/api/health` 5s×36、readiness 10s×3、liveness 10s×12)、ingress all・`invoker_iam_disabled = true`
   - `cms-staging-migrate`: SA `cms-staging-migrator`、タスク 1・再試行 0・タイムアウト 15 分
   - シークレットは Secret Manager から secret env(version `latest`)で渡し、通常の env(`CMS_JOBS_AUTORUN=false` 等)と CmsRuntimeEnv の値(`DB_NAME = payload_staging`、`DB_POOL_MAX` 実行時 5・migrate 2、`S3_BUCKET = aramakisai-cms-media-staging` 等)を設定する
   - イメージ・ラベル `commit-sha`・`client`・`client_version`・`traffic` を `ignore_changes` にし、初回のイメージは GHCR public パッケージの main の最新 digest を変数で与える
-  - 前提(web): CMS が CmsRuntimeEnv と CmsStagingGuardEnv(Access JWT 検証)を満たすイメージであること
   - 完了状態: apply 後にサービスとジョブがあり、0 台から最初の要求でインスタンスが起動して `/api/health` が成功し、ステージングの DB に DML ロールで接続している
+  - _Depends: 4.3, 4.6_
   - _Requirements: 2.1, 2.2, 2.4, 2.5, 3.5, 5.4, 5.11, 10.3, 12.1_
 
-- [ ] 4.5 `cms-dev` のドメイン所有確認とドメインマッピングを定義し、V-6 と V-3 を実施する
+- [ ] 4.8 `cms-dev` のドメイン所有確認とドメインマッピングを定義し、V-6 と V-3 を実施する
   - 所有確認: `data.google_site_verification_token`(DNS_TXT)→ TXT レコード → `google_site_verification_web_resource`
   - V-6 判定基準: Terraform の実行者(運用者の ADC)で確認済みになり、ドメインマッピングを作れる。V-6 分岐: できなければ Search Console で手動確認し、tech.md に Terraform 外の手順として記録する
   - `cms-dev` のドメインマッピング(`route_name = cms-staging`)と CNAME `ghs.googlehosted.com`(proxied)を作り、作成後に `default_uri_disabled = true` にする
@@ -160,43 +179,58 @@
   - 完了状態: V-6・V-3 の結果と採った分岐、証明書の発行所要時間が記録され、`https://cms-dev.aramakisai.com` が Cloudflare 経由で応答し、run.app の URL が無効になっている
   - _Requirements: 6.5, 12.11_
 
-- [ ] 4.6 V-2 を実施し、ステージングの Access 保護とメディア表示の方式を確定する
+- [ ] 4.9 プレビュー・dev の frontend の参照先をステージング CMS にし、サービストークンを付与する(aramakisai-web)
+  - プレビュー(`*.workers.dev`)と dev の Worker のビルド時の CMS の URL を `https://cms-dev.aramakisai.com` にし、サーバー側の取得にサービストークンのヘッダを付ける(FrontendStagingAccess)
+  - `ci_CMS_DEV_ACCESS_CLIENT_ID`・`ci_CMS_DEV_ACCESS_CLIENT_SECRET` を `web-ci-pr` プールで Secret Manager から取得し、`--secrets-file` で Worker の secret に渡す
+  - ブラウザからのメディアは現行どおり CMS の URL を `<img>` に出す。表示できなかった場合の中継方式は 4.10 の V-2 の結果で決める
+  - 完了状態: aramakisai-web の dev にマージされ、プレビュー・dev のデプロイに反映されている
+  - _Requirements: 12.5, 12.13, 12.14_
+
+- [ ] 4.10 V-2 を実施し、ステージングの Access 保護とメディア表示の方式を確定する
   - V-2 判定基準: Chrome・Safari・Firefox の実ブラウザで、プレビュー(workers.dev)・dev のページの CMS 画像が表示される(Access ログイン済み、cms-dev へ直接アクセスしていない、の両方の状態)。サービストークンの要求に `Cf-Access-Jwt-Assertion` が付き JWT 検証を通る
   - V-2 分岐: 表示できれば `<img>` で直接読む。どれかで表示できなければ FrontendStagingAccess の中継方式。ヘッダが付かなければ、サービストークンの要求を JWT 検証の対象から外す方式は 12.12 に反するため、停止してユーザーに報告する
   - Cloudflare を経由しない要求が cms-dev で 403 になることを実測する
-  - 前提(web): ステージング CMS の JWT 検証(StagingAccessGuard)と、プレビュー・dev の参照先とサービストークンの付与(FrontendStagingAccess)が実装済みであること
   - 完了状態: V-2 の結果と採った方式が記録され、Access 未通過・Cloudflare を経由しない要求がステージング CMS に届かず、プレビュー・dev がステージング CMS を参照している
+  - _Depends: 4.9_
   - _Requirements: 12.5, 12.12, 12.13, 12.14_
 
-- [ ] 4.7 (P) V-4 を実施する
+- [ ] 4.11 (P) V-4 を実施する
   - V-4 判定基準: ステージング CMS の管理画面からの画像アップロードと表示、削除が成功する
-  - V-4 分岐: 通れば変更なし。失敗すれば web が `WHEN_REQUIRED` を設定する
+  - V-4 分岐: 通れば変更なし。失敗すれば aramakisai-web の S3 クライアントに `WHEN_REQUIRED` を設定する
   - 完了状態: V-4 の結果が記録され、ステージングでメディアのアップロード・表示・削除が成功している
   - _Boundary: MediaStorage, CmsRunServices_
-  - _Depends: 4.4_
+  - _Depends: 4.7_
   - _Requirements: 7.1, 12.3_
 
-- [ ] 4.8 ステージングでデプロイパイプラインを検証する
+- [ ] 4.12 `cms-ci.yml` に CmsDeployPipeline のデプロイジョブを実装する(aramakisai-web)
+  - `push`(main)・`workflow_dispatch` で本番、`pull_request`(同一リポジトリのブランチ)でステージングへデプロイする。infra への bump PR は作らず、GitHub Environment の承認は入れない
+  - runner・migrate の 2 イメージを GHCR に `:<commit sha>` で push し、push 結果の digest で以降を指定する
+  - WIF で deployer SA を impersonate → migrate ジョブのイメージを migrate の digest に更新 → `gcloud run jobs execute --wait` → 成功時だけ `gcloud run deploy --image <runner digest> --labels commit-sha=<sha>`
+  - `concurrency.group` は本番 `cms-deploy-prod`、ステージング `cms-deploy-staging`、どちらも `cancel-in-progress: false`
+  - 完了状態: aramakisai-web の main にマージされ、`cms-ci.yml` が CmsDeployPipeline の契約を満たしている
+  - _Requirements: 10.4, 10.5, 10.6, 10.7, 10.9, 10.10, 12.4_
+
+- [ ] 4.13 ステージングでデプロイパイプラインを検証する
   - (1) 正常なマイグレーション、(2) 失敗するマイグレーション(トラフィックが移らない)、(3) readiness が失敗するイメージ、(4) 連続した 2 件のデプロイの直列化、(5) `update-traffic` でのロールバック、をステージングで確認する
   - デプロイされたリビジョンのラベル `commit-sha` とイメージの digest で、稼働中のコミットを運用者が確認できることを確かめる
-  - 前提(web): `cms-ci.yml` が CmsDeployPipeline の契約(WIF で deployer を impersonate、migrate → GRANT → ANALYZE、digest 指定、concurrency)を満たすこと
   - 完了状態: 5 項目の結果が記録され、失敗ケースでトラフィックが旧リビジョンのまま残っている
+  - _Depends: 4.12_
   - _Requirements: 10.4, 10.5, 10.6, 10.8, 10.9, 10.10, 12.4_
 
-- [ ] 4.9 権限の分離を実測する
+- [ ] 4.14 権限の分離を実測する
   - 遮断されるべき経路: ステージングの runtime・migrator で `payload` への接続が拒否される、ステージングの R2 キーで本番バケットへの書き込みが拒否される、`cms-staging-deployer` で `cms-prod` の更新が拒否される、`cms-prod-deploy` のプールに PR の実行からトークン交換できない
   - 通るべき経路: 運用者の手元接続、プレビュー Worker のサービストークン、人の Access ログイン
   - 完了状態: 各経路の拒否・成功が実測で記録されている
   - _Requirements: 1.3, 5.10, 10.2, 12.9, 12.10_
 
-- [ ] 4.10 マスク定義とステージング更新のワークフローを作る
+- [ ] 4.15 マスク定義とステージング更新のワークフローを作る
   - マスク SQL: 適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する。`email` を `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・再設定トークン・外部 IdP の ID(`authentik_sub`、S-2 で追加される列を含む)を NULL にし、ログインセッションの表を空にする
   - ワークフロー: `workflow_dispatch` のみ、Environment `cms-staging-refresh`(reviewer は team `infra`、管理者 bypass 無効、main のみ)を作って承認を要求する。WIF で `cms-staging-refresh` を impersonate し、`payload_refresh` を作り直して本番を復元 → 列検査とマスク → `payload_staging` を作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → `payload_refresh` を空にする
   - 失敗時も `payload_refresh` を空にする手順を `if: always()` で必ず実行する。ログにデータ・値を出さない
   - 完了状態: 承認後の実行でステージングが本番の複製になり、`users` のマスク対象列にマスク前の値が残っていないことを SQL で確認でき、実行後の `payload_refresh` が空である
   - _Requirements: 12.6, 12.7, 12.8_
 
-- [ ] 4.11 (P) DB の定期エクスポートのワークフローを作る
+- [ ] 4.16 (P) DB の定期エクスポートのワークフローを作る
   - `schedule`(毎日 1 回、仮で JST 04:00)と `workflow_dispatch`、main のみ、`concurrency.group: cms-db-export`
   - WIF で `cms-db-export` を impersonate → Auth Proxy(`--auto-iam-authn`)→ `pg_dump --format=custom --no-owner --no-privileges`(本番サーバーと同じメジャー 16 のクライアント)→ `payload/<UTC 日時>.dump` で保管 → オブジェクトの存在とサイズを確認する
   - どの段階で失敗してもジョブを失敗させる。ログにデータ・値を出さない
@@ -207,10 +241,10 @@
 - [ ] 5. P4: 本番の実行設定を作り、移行をリハーサルする
 
 - [ ] 5.1 本番の Cloud Run サービスと migrate ジョブを定義する
-  - `cms-prod`: SA `cms-prod-runtime`、min 0 / max は 4.3 で確定した値(サービス単位)、ほかの設定は 4.4 と同じ値
+  - `cms-prod`: SA `cms-prod-runtime`、min 0 / max は 4.5 で確定した値(サービス単位)、ほかの設定は 4.7 と同じ値
   - `cms-prod-migrate`: SA `cms-prod-migrator`、`DB_READER_ROLES` に db-export・staging-refresh を設定
-  - 前提(web): CMS と migrate が CmsRuntimeEnv を満たすこと
   - 完了状態: apply 後に本番のサービスとジョブがあり、本番のシークレットだけを参照している
+  - _Depends: 4.3, 4.4_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 3.5, 3.6, 5.4, 5.11_
 
 - [ ] 5.2 移行手順と運用手順を Runbook に書く
@@ -275,21 +309,27 @@
 
 - [ ] 8. P7: 残る Infisical 利用箇所を移し、Infisical を終了する
 
-- [ ] 8.1 CMS 以外の Infisical 利用箇所を Secret Manager に切り替える
-  - 2.2 の区分表に沿って、GitHub Actions を WIF のプール経由の取得へ、手元の運用作業を `gcloud secrets versions access` へ切り替える
-  - infra の `infra-health-check.yml`・`intrusion-response.yml` は K3s 対象の旧基盤用のため切り替えない(旧基盤とともに止める)
-  - 前提(web): web のワークフロー・手元スクリプトが `web-ci` プールと Secret Manager から値を読むこと
-  - 完了状態: 区分表の移行対象の利用箇所がすべて Secret Manager から値を読み、GitHub Secrets にシークレットを保管していない
+- [ ] 8.1 web のワークフロー・手元スクリプトを Secret Manager から値を読むよう切り替える(aramakisai-web)
+  - `frontend-ci.yml`・`bus-timetable-update.yml` の Infisical からの取得を、WIF のプール(main で動くものは `web-ci`、PR・dev への push は `web-ci-pr`)経由の Secret Manager の取得に置き換える
+  - `scripts/dev.sh` 等の手元スクリプトを `gcloud secrets versions access` に置き換える
+  - 完了状態: aramakisai-web の main にマージされ、web のワークフロー・手元スクリプトが Secret Manager から値を読み、Infisical を使っていない
   - _Requirements: 5.2, 5.5, 5.8, 5.9_
 
-- [ ] 8.2 Infisical の利用を終了する
+- [ ] 8.2 CMS 以外の Infisical 利用箇所を Secret Manager に切り替える
+  - 2.2 の区分表に沿って、GitHub Actions を WIF のプール経由の取得へ、手元の運用作業を `gcloud secrets versions access` へ切り替える
+  - infra の `infra-health-check.yml`・`intrusion-response.yml` は K3s 対象の旧基盤用のため切り替えない(旧基盤とともに止める)
+  - 完了状態: 区分表の移行対象の利用箇所がすべて Secret Manager から値を読み、GitHub Secrets にシークレットを保管していない
+  - _Depends: 8.1_
+  - _Requirements: 5.2, 5.5, 5.8, 5.9_
+
+- [ ] 8.3 Infisical の利用を終了する
   - 移行対象の切替が完了し、K3s 上の ESO・Ansible・旧基盤用の Actions が停止したこと(S-6 の進捗)を確認する
   - GitHub Secrets の `INFISICAL_CLIENT_ID`・`INFISICAL_CLIENT_SECRET` と、HCP Terraform のワークスペースの未使用変数を削除する
   - 完了状態: リポジトリとワークスペースに Infisical の認証情報・未使用変数が残っていない
   - _Requirements: 5.12_
 
-- [ ] 8.3 運用ドキュメントのシークレットの保管先と手順を改める
+- [ ] 8.4 運用ドキュメントのシークレットの保管先と手順を改める
   - CLAUDE.md・steering(tech.md・structure.md・dr.md)のシークレットの保管先、取得手順、Terraform の実行方法を Secret Manager に改め、新しいファイルと Terraform 外の設定(運用者グループ、Search Console の所有者、R2 のライフサイクル、Environment)を記載する
-  - 前提(web): web の `docs/cms-operations.md` の改訂は web の作業
+  - aramakisai-web の `docs/cms-operations.md` のシークレットの保管先と取得手順を Secret Manager に改める
   - 完了状態: ドキュメントに Infisical を前提にした手順が残らず、Secret Manager での取得手順が書かれている
   - _Requirements: 5.13, 11.4_

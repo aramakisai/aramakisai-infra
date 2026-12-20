@@ -32,9 +32,10 @@
 - 定期エクスポートとステージング更新のワークフロー(aramakisai-infra)とマスク定義
 - payload DB とメディアの本番移行の手順と実施、切替後の応答時間の実測と記録
 - 運用ドキュメント(移行手順、手元の DB 接続、Google ログイン障害時の手順、シークレットの保管先)
+- aramakisai-web のコード改修(契約は CmsRuntimeEnv・CmsDeployPipeline・StagingAccessGuard・FrontendStagingAccess): CMS の DB 接続の Cloud SQL コネクタ化(プール上限の `DB_POOL_MAX` 化を含む)、migrate ジョブでの GRANT・ANALYZE、`cms-ci.yml` のデプロイジョブ、ステージング CMS の Access JWT 検証、frontend のプレビュー・dev の参照先とサービストークンの付与、web のワークフロー・手元スクリプトの Secret Manager 化、web の `docs/cms-operations.md` のシークレット記載の更新(5.13)
 
 ### Out of Boundary
-- aramakisai-web のコード改修(下記の契約を満たす実装は web の作業): CMS の DB 接続のコネクタ化、migrate ジョブでの GRANT・ANALYZE、`cms-ci.yml` のデプロイジョブ、ステージング CMS の Access JWT 検証、web の CMS 運用ドキュメント(`docs/cms-operations.md`)のシークレット記載の更新(5.13)、frontend のプレビュー・dev の参照先とサービストークンの付与、web のワークフロー・手元スクリプトの Secret Manager 化、`parking_snapshots` と緊急地震速報の撤去(discontinued-features-removal)
+- `parking_snapshots` と緊急地震速報の撤去(aramakisai-web の discontinued-features-removal)
 - Google ログイン(S-2)。本 spec は S-2 が使う env とシークレットの器を Secret Manager に用意するだけ
 - SMTP の接続先(S-3)。切替時点で S-3 の SMTP 設定が使えることを前提にする
 - cms-worker のジョブの実行と Cloud Scheduler(S-4)。本 spec の CMS は `CMS_JOBS_AUTORUN=false` で動く
@@ -48,7 +49,7 @@
 - GitHub Actions の OIDC、GitHub Environment(承認の前例は `dr-recovery`)
 - Google Workspace(aramakisai.com)の組織・課金アカウント・運用者グループ
 - 移行期間中に限り、移行元(K3s 上の CNPG・Hetzner Object Storage)と Infisical の読み取り
-- 依存の向き: aramakisai-web → 本 spec の契約(env・ジョブ名・サービス名・シークレット ID)。本 spec は web のコードに依存しない(移行のリハーサルと切替を除く)
+- 依存の向き: aramakisai-web の改修は本 spec が定める契約(env・ジョブ名・サービス名・シークレット ID)に従って実装する。Terraform の定義は web のコードを参照しない
 
 ### Revalidation Triggers
 - CMS の env 名・DB 接続の契約(後述の CmsRuntimeEnv)の変更
@@ -171,6 +172,16 @@ docs/
 - `terraform/main.tf` — 「HCP Terraform リモート実行」のコメントを実態(local 実行)に直す
 - `gitops/manifests/prod/cms/`・`cms-secrets/` — 切替完了後に削除(Application の削除を含む。K3s 自体の撤去は S-6)
 - `CLAUDE.md`・`.kiro/steering/tech.md`・`structure.md`・`dr.md` — シークレットの保管先と取得手順、Terraform の実行方法、新ファイル(5.13)
+
+### Modified Files(aramakisai-web)
+- `cms/src/payload.config.ts` — `DATABASE_URL` の読み取りを CmsRuntimeEnv の接続 env とコネクタ(IAM 認証)に置き換え、プール上限を `DB_POOL_MAX` で受ける
+- `cms/src/db/read-replica.ts` — 接続文字列の判定をやめ、`DB_POOL_MAX` を使う
+- `cms/Dockerfile` — migrate イメージの起動処理で migrate → GRANT → ANALYZE を実行する(CmsMigrateEnv)
+- `cms/src/` 配下 — StagingAccessGuard(Access JWT 検証、CmsStagingGuardEnv)を追加する
+- `.github/workflows/cms-ci.yml` — CmsDeployPipeline のデプロイジョブ(PR のステージング、main の本番)
+- `.github/workflows/frontend-ci.yml`・`.github/workflows/bus-timetable-update.yml`・`.github/actions/setup-infisical/action.yml`・`scripts/dev.sh` — Secret Manager からの取得に切り替える。`frontend-ci.yml` はプレビュー・dev の参照先とサービストークンの付与(FrontendStagingAccess)も含む
+- `frontend/src/` 配下 — CMS 取得処理へのサービストークンのヘッダ付与
+- `docs/cms-operations.md` — シークレットの保管先と取得手順を Secret Manager に改める(5.13)
 
 ## System Flows
 
@@ -629,7 +640,7 @@ interface CmsStagingGuardEnv {
 - Postconditions: 実行時の CMS は `DB_USER` = runtime SA で接続する(3.5)。
 - そのほかの env: `PAYLOAD_SECRET`・`CLOUDFLARE_PURGE_TOKEN`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET` は secret、`CLOUDFLARE_ZONE_ID`・`SIGNAGE_NOTIFY_URL`・`NODE_ENV`・`CMS_JOBS_AUTORUN=false`・`CMS_PUBLIC_URL`・`CMS_CORS_ORIGINS` は通常の env。ログイン(S-2)と SMTP(S-3)の env はそれぞれの spec が定め、本 spec は器と受け渡しだけを持つ。
 - 持ち込まない: `SIGNAGE_QUAKE_URL`・`SIGNAGE_QUAKE_TOKEN`・`OPS_PARKING_HEALTH_TOKEN`・`GEMINI_API_KEY`・`PARKING_CAMERA_DISCORD_WEBHOOK_URL`。
-- R2 の checksum: `@aws-sdk/client-s3` 3.729 以降の既定(Put に追加 checksum、Get で検証)で R2 へのアップロード・取得が失敗した場合、web は S3 クライアントに `requestChecksumCalculation`・`responseChecksumValidation` = `WHEN_REQUIRED` を設定する(V-4)。
+- R2 の checksum: `@aws-sdk/client-s3` 3.729 以降の既定(Put に追加 checksum、Get で検証)で R2 へのアップロード・取得が失敗した場合、aramakisai-web の S3 クライアントに `requestChecksumCalculation`・`responseChecksumValidation` = `WHEN_REQUIRED` を設定する(V-4)。
 
 **Contracts**: Service [x]
 
@@ -648,6 +659,7 @@ interface CmsStagingGuardEnv {
 - 直列化: 本番は `concurrency.group: cms-deploy-prod`、ステージングは `cms-deploy-staging`、どちらも `cancel-in-progress: false`(10.10)。
 - 稼働中のコミットの確認(10.9): `gcloud run services describe cms-prod` のトラフィック先リビジョンのラベル `commit-sha` とイメージの tag・digest。運用者グループは閲覧権限を持つ。
 - ロールバック(10.8): `gcloud run services update-traffic cms-prod --to-revisions <直前のリビジョン>=100`。限界: マイグレーションは戻らない。旧リビジョンが新スキーマで動くのは、変更が追加のみの場合に限る(web の `cms-schema-check.yml` が破壊的変更を検出する。`breaking-change-acknowledged` で通した変更ではロールバックが成立しない場合がある)。次の通常デプロイでトラフィックは最新に戻る。
+- 移行期間(4.3 のマージから P5 の切替まで): `cms-ci.yml` の bump PR ジョブは 4.3 の PR で削除する。新しいイメージは K3s の env(`DATABASE_URL`)で動かないため、K3s 上の本番 CMS は削除時点で bump 済みのイメージのまま切替まで固定し、その間の CMS のコード変更は本番に出さない。
 - ステージングの注意: 共有の 1 つのため、最後にデプロイした PR が反映される。未マージの PR のマイグレーションがステージング DB に残ることがあり、ステージング更新(12.6)で本番の状態に戻す。
 
 **Contracts**: Batch [x]
@@ -697,7 +709,7 @@ interface CmsStagingGuardEnv {
 | Requirements | 12.12, 12.13 |
 
 - Access アプリ `cms-dev.aramakisai.com`(self_hosted)を `local.access_applications` に追加し、`allow_zitadel` で人を通す。プレビュー・dev の Worker 用にサービストークン `cms_dev_preview`(`duration = 8760h`、`min_days_for_renewal = 30`、`create_before_destroy`)と non_identity ポリシーを追加する。値は SecretStore の `ci_CMS_DEV_ACCESS_CLIENT_ID`・`ci_CMS_DEV_ACCESS_CLIENT_SECRET` へ `secret_data_wo` で書く(12.13・5.7)。
-- ドメインマッピングには Cloudflare を経由しない到達経路があるため、ステージング CMS は全要求で `Cf-Access-Jwt-Assertion` を `CF_ACCESS_TEAM_DOMAIN` の公開鍵と `CF_ACCESS_AUD` で検証し、無効なら 403 を返す(web の実装。`/api/health` は Cloud Run の probe がコンテナへ直接届くため対象外でよい)。run.app の URL は無効にする。
+- ドメインマッピングには Cloudflare を経由しない到達経路があるため、ステージング CMS は全要求で `Cf-Access-Jwt-Assertion` を `CF_ACCESS_TEAM_DOMAIN` の公開鍵と `CF_ACCESS_AUD` で検証し、無効なら 403 を返す(aramakisai-web の改修。`/api/health` は Cloud Run の probe がコンテナへ直接届くため対象外でよい)。run.app の URL は無効にする。
 
 ##### API Contract
 | Method | Endpoint | Request | Response | Errors |
@@ -710,7 +722,7 @@ interface CmsStagingGuardEnv {
 - プレビュー(`*.workers.dev`)と dev の Worker は、ビルド時の CMS の URL を `https://cms-dev.aramakisai.com` にし、サーバー側の取得にサービストークンのヘッダを付ける(12.5・12.13)。値は `web-ci-pr` プールで SecretStore から取得し、`--secrets-file` で Worker の secret に渡す。
 - ブラウザからのメディア表示(12.14)は V-2 の結果で決める。
   - 表示できる場合: 現行どおり CMS の URL を `<img>` に出す。
-  - 表示できない場合: frontend の Worker が同一オリジンのパスでメディアを中継し、サーバー側でサービストークンを付けて cms-dev から取得する(web の実装)。Access の bypass で `/api/media/` を公開する案は 12.12 に反するため採らない。
+  - 表示できない場合: frontend の Worker が同一オリジンのパスでメディアを中継し、サーバー側でサービストークンを付けて cms-dev から取得する(aramakisai-web の改修)。Access の bypass で `/api/media/` を公開する案は 12.12 に反するため採らない。
 
 ### ストレージ
 
@@ -872,6 +884,6 @@ interface CmsStagingGuardEnv {
 | V-1 | 運用者グループのロールへ SET ROLE して bootstrap.sql を実行でき、migrator SA を DB owner にして migrate と GRANT ができるか | Cloud SQL インスタンス(本番用を作成、課金開始)、試験用データベース、SA 2 つ | 運用者グループのロールへ SET ROLE して bootstrap.sql を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない | 成功: 本設計どおり。owner 変更の拒否はグループロールへの SET ROLE で解消する |
 | V-2 | Access 保護下の cms-dev のメディアを、プレビュー(workers.dev)と dev のブラウザから表示できるか。サービストークンでの要求に `Cf-Access-Jwt-Assertion` が付くか | cms-dev 一式(ステージングの Cloud Run・ドメインマッピング・Access アプリ・サービストークン)、Chrome・Safari・Firefox の実ブラウザ | 各ブラウザでプレビュー・dev のページの CMS 画像が表示される(Access ログイン済みの状態、cms-dev へ直接アクセスしていない状態の両方)。サービストークンの要求でヘッダが付き JWT 検証を通る | 表示できる: `<img>` で直接読む。どれかで表示できない: FrontendStagingAccess の中継方式。ヘッダが付かない: サービストークンの要求を JWT 検証の対象から外す方式は 12.12 に反するため、停止してユーザーに報告 |
 | V-3 | proxied・Always Use HTTPS オフのまま、cms-dev のマネージド証明書が発行されるか | cms-dev のドメインマッピングと DNS(V-0 の後) | 24 時間以内に証明書が発行され、Cloudflare 経由で HTTPS が通る。DNS 作成から発行までの時間を記録する(P5 の停止時間と待機上限の根拠)。更新は発行から有効期限前の更新時期に再確認する(Runbook に確認日を記録) | 発行される: 本番も同じ構成。発行されない: 公開経路を LB(6.9 の構成)に変えて cms-dev で再検証し、本番も LB で切り替える(費用 $0.025/h が加わる)。proxied をやめる案は採らない |
-| V-4 | `@aws-sdk/client-s3` 3.1118 の既定 checksum で R2 へのアップロード・取得が通るか | ステージングの R2 とステージング CMS | 管理画面からの画像アップロードと表示、削除が成功する | 通る: 変更なし。失敗する: web が `WHEN_REQUIRED` を設定 |
+| V-4 | `@aws-sdk/client-s3` 3.1118 の既定 checksum で R2 へのアップロード・取得が通るか | ステージングの R2 とステージング CMS | 管理画面からの画像アップロードと表示、削除が成功する | 通る: 変更なし。失敗する: aramakisai-web の S3 クライアントに `WHEN_REQUIRED` を設定 |
 | V-5 | `max_connections` と予約接続の実測 | Cloud SQL インスタンス(V-1 と同じ) | `pg_settings` の `max_connections`・`superuser_reserved_connections`・`reserved_connections` を記録 | ConnectionBudget の表と `cms-prod` の最大インスタンス数を確定 |
 | V-6 | Terraform の実行者(運用者の ADC)でドメイン所有確認ができるか | `google_site_verification_web_resource` の apply | 確認済みになり、ドメインマッピングを作れる | できない: Search Console で手動確認し、tech.md に Terraform 外の手順として記録 |
