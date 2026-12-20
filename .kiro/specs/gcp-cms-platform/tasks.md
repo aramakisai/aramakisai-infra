@@ -243,6 +243,7 @@
 
 - [ ] 5.1 本番の Cloud Run サービスと migrate ジョブを定義する
   - `cms-prod`: SA `cms-prod-runtime`、min 0 / max は 4.5 で確定した値(サービス単位)、ほかの設定は 4.7 と同じ値
+  - `cms-prod` は作成時から run.app の URL を無効にする
   - `cms-prod-migrate`: SA `cms-prod-migrator`、`DB_READER_ROLES` に db-export・staging-refresh を設定
   - 完了状態: apply 後に本番のサービスとジョブがあり、本番のシークレットだけを参照している
   - _Depends: 4.3, 4.4_
@@ -284,7 +285,6 @@
 - [ ] 6.3 `cms.aramakisai.com` をドメインマッピングへ切り替える
   - `cms` のドメインマッピングを作り、DNS レコードを Tunnel から `ghs.googlehosted.com` へ proxied のまま変え、同じ apply で HTTP→HTTPS の Single Redirect の除外に `cms` を加える
   - マネージド証明書の発行を待ち、Runbook の待機上限を超えたら DNS を Tunnel に戻し、replicas を戻すコミットで旧 CMS を再開する
-  - 発行後に `cms-prod` の run.app の URL を無効にする
   - 完了状態: `https://cms.aramakisai.com` が Cloudflare 経由で `cms-prod` から応答している
   - _Requirements: 6.1, 6.2_
 
