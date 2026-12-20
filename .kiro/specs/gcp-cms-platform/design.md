@@ -803,7 +803,7 @@ interface CmsStagingGuardEnv {
 
 ##### Batch / Job Contract
 - 開始条件: P4 のリハーサルが成功、S-3 の SMTP と S-4 のジョブ実行が Cloud Run 上の CMS で使える状態。
-- 手順(9.2〜9.4): GitOps のコミットで `cms`・`cms-worker` を replicas 0 にして書き込みを止める → CNPG の `payload` DB を `make kubectl` の exec で `pg_dump --format=custom` → 運用者の手元から `connect.sh` 経由で `payload` へ `pg_restore --no-owner --role=cms-prod-migrator` → 全テーブルの行数を移行元と比較(9.3)→ メディアを同期 → 本番の migrate ジョブを実行(GRANT・ANALYZE を含む)→ `cms-prod` をデプロイ → DNS 切替 → マネージド証明書の発行を待つ → 確認。
+- 手順(9.2〜9.4): GitOps のコミットで `cms`・`cms-worker` を replicas 0 にして書き込みを止める → CNPG の `payload` DB を `make kubectl` の exec で `pg_dump --format=custom` → 運用者の手元から `connect.sh` 経由で `payload` へ `pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --role=<cms-prod-migrator の DB ユーザー>` → 全テーブルの行数を移行元と比較(9.3)→ メディアを同期 → 本番の migrate ジョブを実行(GRANT・ANALYZE を含む)→ `cms-prod` をデプロイ → DNS 切替 → マネージド証明書の発行を待つ → 確認。
 - メディア(7.2・7.3): Hetzner Object Storage の `payload-uploads/` 配下を、`parking-snapshots/` を除き同じキーで R2 へコピーし、オブジェクト数とサイズの合計を比較する。移行前に存在した media の ID を数件選び、`/api/media/serve/<id>/original` が同じファイル(ハッシュ一致)を返すことを確認する(7.5)。
 - 停止時間: 旧 CMS の停止から証明書の発行までは CMS が全面停止する。証明書の発行は DNS 切替後に始まり、公式には通常約 15 分・最長 24 時間。V-3 で計測した発行時間とリハーサル(P4)の所要時間から停止時間帯を見積もり、事前に告知する。
 - 証明書の待機上限: V-3 の発行時間をもとに上限を決めて Runbook に書く。上限を超えても発行されなければ、DNS を Tunnel に戻し、`cms`・`cms-worker` の replicas を戻すコミットで旧 CMS を再開する(この時点では Cloud SQL への書き込みは無い)。
