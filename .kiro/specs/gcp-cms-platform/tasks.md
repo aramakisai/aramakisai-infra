@@ -275,7 +275,7 @@
 
 - [ ] 6.2 DB とメディアを移行する
   - GitOps のコミットで `cms`・`cms-worker` を replicas 0 にして書き込みを止める
-  - CNPG の `payload` を `pg_dump --format=custom` で取得し、`payload` へ `pg_restore --no-owner --role=cms-prod-migrator` で復元して全テーブルの行数を比較する
+  - CNPG の `payload` を `pg_dump --format=custom` で取得し、`payload` へ `pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --role=<cms-prod-migrator の DB ユーザー>` で復元して全テーブルの行数を比較する
   - メディアを同期し、本番の migrate ジョブを実行してから `cms-prod` をデプロイする
   - 復元・確認が失敗したら、DNS は Tunnel のまま `cms`・`cms-worker` の replicas を戻すコミットで旧 CMS を再開する
   - 移行の成功後、ステージング更新(4.15)を実行し、4.9・4.12 の PR をマージする
