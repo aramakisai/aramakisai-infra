@@ -213,3 +213,15 @@ variable "cms_staging_migrate_image" {
   type        = string
   default     = "ghcr.io/aramakisai/aramakisai-cms-migrate@sha256:3a0d6d91fcf21ff54e320b031e9a3a91a60b5d2090152f36362d2dcaca5ac056"
 }
+
+variable "cms_prod_image" {
+  description = "cms-prod サービスの初回イメージ (GHCR の main 最新を digest 固定)。作成後は CI が更新する"
+  type        = string
+  default     = "ghcr.io/aramakisai/aramakisai-cms@sha256:2ccf7790e4156ce5014ee6b47c307e8b53507166ca97dbbdd4d7d7a0196b5308"
+}
+
+variable "cms_prod_migrate_image" {
+  description = "cms-prod-migrate ジョブの初回イメージ (GHCR の main 最新の migrate イメージを digest 固定)。作成後は CI が更新する"
+  type        = string
+  default     = "ghcr.io/aramakisai/aramakisai-cms-migrate@sha256:3a0d6d91fcf21ff54e320b031e9a3a91a60b5d2090152f36362d2dcaca5ac056"
+}
