@@ -37,7 +37,7 @@
 ### Out of Boundary
 - `parking_snapshots` と緊急地震速報の撤去(aramakisai-web の discontinued-features-removal)
 - Google ログイン(S-2)。本 spec は S-2 が使う env とシークレットの器を Secret Manager に用意するだけ
-- SMTP の接続先(S-3)。切替時点で S-3 の SMTP 設定が使えることを前提にする
+- SMTP リレーへの切替(S-3)。切替時点の `cms-prod` は既存の docker-mailserver(`SMTP_HOST=mail.aramakisai.com`、587、STARTTLS)を引き継ぐ
 - cms-worker のジョブの実行と Cloud Scheduler(S-4)。本 spec の CMS は `CMS_JOBS_AUTORUN=false` で動く
 - 監視・アラート・uptime check(S-5)
 - Tunnel 自体・K3s 上の ESO・Ansible・旧基盤の CI の撤去と、`api.aramakisai.com` の付け替え(S-6)
@@ -236,9 +236,7 @@ flowchart TB
     P2 --> V0[V-0 Cloudflare token and redirect]
     V0 --> P3[P3 staging up on cms-dev with V-1 to V-5]
     P3 --> P4[P4 rehearsal restore into prod database then empty it]
-    P4 --> Gate{S-3 and S-4 ready}
-    Gate -->|no| Wait[Wait]
-    Gate -->|yes| P5[P5 cutover]
+    P4 --> P5[P5 cutover]
     P5 --> P6[P6 latency measurement and Tunnel ingress removal]
 ```
 詳細は Migration Strategy。
@@ -358,7 +356,7 @@ flowchart TB
 | DbExportWorkflow | 運用 | 定期エクスポート | 4.3–4.5 | IdentityFederation(P0) | Batch |
 | StagingRefreshWorkflow | 運用 | マスク付き複製 | 12.6–12.8 | DbRoleModel(P0) | Batch |
 | OperatorAccess | 運用 | 手元接続と Google ログイン障害時の操作 | 5.8, 11.1–11.3 | IAM グループ認証(P0) | Batch |
-| DbMigration / MediaMigration | 移行 | 一回限りの本番移行 | 7.2, 7.3, 7.5, 9.1–9.6 | S-3・S-4(P0) | Batch |
+| DbMigration / MediaMigration | 移行 | 一回限りの本番移行 | 7.2, 7.3, 7.5, 9.1–9.6 | (なし) | Batch |
 | Runbook | 運用 | 手順と記録 | 6.8, 10.8, 11.4 | — | — |
 
 ### GCP 基盤
@@ -633,7 +631,7 @@ interface CmsStagingGuardEnv {
 ```
 - Preconditions: 本番・ステージングの DB 接続はコネクタ(`authType: 'IAM'`、`ipType: 'PUBLIC'`)で行い、パスワードを使わない。Cloud Run には `DATABASE_URL` を渡さない。コネクタ使用時は読み取りレプリカを構成しない。コネクタの初期化は再試行し、最終的に失敗したらプロセスを終了して Cloud Run にインスタンスを作り直させる(`/api/health` は DB に触れないため、失敗したまま残ると probe で検出できない)。`CLOUD_SQL_INSTANCE` が未設定のとき(ローカルの docker-compose・CI の使い捨て DB・統合テスト・手元スクリプト)に限り `DATABASE_URL` で接続する。
 - Postconditions: 実行時の CMS は `DB_USER` = runtime SA で接続する(3.5)。
-- そのほかの env: `PAYLOAD_SECRET`・`CLOUDFLARE_PURGE_TOKEN`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET` は secret、`CLOUDFLARE_ZONE_ID`・`SIGNAGE_NOTIFY_URL`・`NODE_ENV`・`CMS_JOBS_AUTORUN=false`・`CMS_PUBLIC_URL`・`CMS_CORS_ORIGINS` は通常の env。ログイン(S-2)と SMTP(S-3)の env はそれぞれの spec が定め、本 spec は器と受け渡しだけを持つ。
+- そのほかの env: `PAYLOAD_SECRET`・`CLOUDFLARE_PURGE_TOKEN`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`・`SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET` は secret、`CLOUDFLARE_ZONE_ID`・`SIGNAGE_NOTIFY_URL`・`NODE_ENV`・`CMS_JOBS_AUTORUN=false`・`CMS_PUBLIC_URL`・`CMS_CORS_ORIGINS` は通常の env。本番の `SMTP_HOST=mail.aramakisai.com` と、secret の `NOREPLY_SMTP_PASSWORD` も渡す(ステージングには渡さない)。ログイン(S-2)の env は S-2 が定め、本 spec は器と受け渡しだけを持つ。
 - 持ち込まない: `SIGNAGE_QUAKE_URL`・`SIGNAGE_QUAKE_TOKEN`・`OPS_PARKING_HEALTH_TOKEN`・`GEMINI_API_KEY`・`PARKING_CAMERA_DISCORD_WEBHOOK_URL`。
 - R2 の checksum: `@aws-sdk/client-s3` 3.729 以降の既定(Put に追加 checksum、Get で検証)で R2 へのアップロード・取得が失敗した場合、aramakisai-web の S3 クライアントに `requestChecksumCalculation`・`responseChecksumValidation` = `WHEN_REQUIRED` を設定する(V-4)。
 
@@ -797,7 +795,7 @@ interface CmsStagingGuardEnv {
 | Requirements | 7.2, 7.3, 7.5, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6 |
 
 ##### Batch / Job Contract
-- 開始条件: P4 のリハーサルが成功、S-3 の SMTP と S-4 のジョブ実行が Cloud Run 上の CMS で使える状態。
+- 開始条件: P4 のリハーサルが成功していること。
 - 手順(9.2〜9.4): GitOps のコミットで `cms`・`cms-worker` を replicas 0 にして書き込みを止める → CNPG の `payload` DB を `make kubectl` の exec で `pg_dump --format=custom` → 運用者の手元から `connect.sh` 経由で `payload` へ `pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --role=<cms-prod-migrator の DB ユーザー>` → 全テーブルの行数を移行元と比較(9.3)→ メディアを同期 → 本番の migrate ジョブを実行(GRANT・ANALYZE を含む)→ `cms-prod` をデプロイ → DNS 切替 → マネージド証明書の発行を待つ → 確認。
 - メディア(7.2・7.3): Hetzner Object Storage の `payload-uploads/` 配下を、`parking-snapshots/` を除き同じキーで R2 へコピーし、オブジェクト数とサイズの合計を比較する。移行前に存在した media の ID を数件選び、`/api/media/serve/<id>/original` が同じファイル(ハッシュ一致)を返すことを確認する(7.5)。
 - 停止時間: 旧 CMS の停止から証明書の発行までは CMS が全面停止する。証明書の発行は DNS 切替後に始まり、公式には通常約 15 分・最長 24 時間。V-3 で計測した発行時間とリハーサル(P4)の所要時間から停止時間帯を見積もり、事前に告知する。
@@ -867,7 +865,8 @@ interface CmsStagingGuardEnv {
 | P6 | 応答時間の実測と記録(6.8)、Tunnel の `cms` ingress と `gitops/manifests/prod/cms*` の削除 | 記録 | 問題があれば LB へ(6.9) |
 
 - P4 のマスク前データは本番 DB にしか入れない(ステージングには入れない)。
-- P5 の前に S-3・S-4 の完了を確認する。それ以外に他 spec の完了は待たない。未完了で切り替えると招待メールと purge が止まる。
+- P5 の前に他 spec の完了は待たない。切替時点の SMTP は既存の docker-mailserver の値を引き継ぐ。
+- リスク: S-4 が入るまでジョブは実行されずキューに残る。その間、画像の purge とサイネージ通知が遅れる。S-4 の適用でキューが消化される。
 
 ## 設計確定前の実機検証
 
