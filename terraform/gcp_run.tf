@@ -295,6 +295,7 @@ resource "google_cloud_run_v2_service" "cms_prod" {
           CLOUDFLARE_ZONE_ID   = local.tf_inputs.cloudflare_zone_id
           SIGNAGE_NOTIFY_URL   = "https://aramakisai.com/api/signage/notify"
           AUTHENTIK_ISSUER_URL = "https://idp.aramakisai.com"
+          SMTP_HOST            = "mail.aramakisai.com"
         })
         content {
           name  = env.key
