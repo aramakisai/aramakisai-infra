@@ -67,7 +67,7 @@ Infisical の終了とともに参照されなくなる。
 6. `gcloud run jobs execute cms-prod-migrate --region asia-northeast1 --wait` を実行する(migrate → GRANT → ANALYZE)。失敗したら切り戻す。
 7. `cms-prod` に本番のイメージをデプロイする(`cms-ci.yml` の `workflow_dispatch`)。
 8. `cms.aramakisai.com` のドメインマッピングを作成し、DNS を Cloudflare Tunnel からドメインマッピングへ切り替える。切替と同じ Terraform の apply で、`cms.aramakisai.com` を証明書検証パスの設定(`cloudflare_cert_challenge_path.tf`)と HTTPS 転送の除外(`cloudflare_https_redirect.tf`)に加える。
-9. マネージド証明書の発行を待つ(待機上限は下記)。発行後に `cms-prod` の `default_uri_disabled` を true にする。
+9. マネージド証明書の発行を待つ(待機上限は下記)。`cms-prod` は作成時から `default_uri_disabled = true` で、run.app の URL は使えない。
 10. ログイン・メディアの表示・管理画面の更新・サイネージ通知を確認する。
 
 ### 行数比較

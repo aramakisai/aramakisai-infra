@@ -255,8 +255,9 @@ resource "google_cloud_run_v2_service" "cms_prod" {
   location            = var.gcp_region
   ingress             = "INGRESS_TRAFFIC_ALL"
   deletion_protection = true
-  # ドメインマッピング作成後に有効化する。作成前に切ると cms に到達する経路が無くなる
-  default_uri_disabled = false
+  # invoker_iam_disabled で公開されるため、run.app の URL を開けたままにすると migrate 後の空の users 表に
+  # 誰でも初回管理者を作れる。デプロイ・migrate・リハーサルは run.app の URL を使わない
+  default_uri_disabled = true
   # 組織ポリシー iam.allowedPolicyMemberDomains が allUsers への run.invoker 付与を拒否するため、
   # 呼び出し時の IAM 検査を切って公開する
   invoker_iam_disabled = true
