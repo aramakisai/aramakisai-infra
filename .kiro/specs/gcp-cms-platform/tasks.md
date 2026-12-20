@@ -132,7 +132,7 @@
   - 完了状態: 運用者が Infisical を使わず自身の GCP 権限だけで `payload` に接続でき、bootstrap SQL を 2 回実行しても結果が変わらない
   - _Requirements: 3.4, 5.8, 11.2, 11.3_
 
-- [ ] 4.3 CMS の DB 接続を Cloud SQL コネクタ(IAM 認証)に変える(aramakisai-web)
+- [x] 4.3 CMS の DB 接続を Cloud SQL コネクタ(IAM 認証)に変える(aramakisai-web)
   - `cms/src/payload.config.ts` の `DATABASE_URL` の読み取りを、CmsRuntimeEnv の `CLOUD_SQL_INSTANCE`・`DB_USER`・`DB_NAME` とコネクタ(`authType: 'IAM'`、`ipType: 'PUBLIC'`)に置き換える。パスワードを使わず、`DATABASE_URL` を廃止する
   - プール上限を `DB_POOL_MAX` で渡す。`cms/src/db/read-replica.ts` の接続文字列による判定をやめる
   - CMS と migrate が CmsRuntimeEnv・CmsMigrateEnv を満たす
@@ -140,13 +140,13 @@
   - 完了状態: aramakisai-web の main にマージされ、GHCR に CmsRuntimeEnv・CmsMigrateEnv を満たすイメージがあり、infra へ bump PR が出ない
   - _Requirements: 3.3, 3.5, 3.6, 5.4, 10.7_
 
-- [ ] 4.4 migrate ジョブで migrate → GRANT → ANALYZE を行う(aramakisai-web)
+- [x] 4.4 migrate ジョブで migrate → GRANT → ANALYZE を行う(aramakisai-web)
   - migrate イメージが CmsMigrateEnv(`DB_RUNTIME_ROLE`・`DB_READER_ROLES`)で動き、`payload migrate` の後に `DB_RUNTIME_ROLE` への DML と DEFAULT PRIVILEGES、`DB_READER_ROLES` への SELECT を GRANT し、続けて `ANALYZE` を実行する
   - "Done." の確認を含め、いずれかが失敗すればジョブが非 0 で終わる
   - 完了状態: aramakisai-web の main にマージされ、GHCR に CmsRuntimeEnv・CmsMigrateEnv を満たすイメージがある
   - _Requirements: 3.4, 10.4_
 
-- [ ] 4.5 V-1 と V-5 を実施し、ロールモデルと接続予算を確定する
+- [x] 4.5 V-1 と V-5 を実施し、ロールモデルと接続予算を確定する
   - 3 データベースに bootstrap SQL を適用し、DbRoleModel の表どおりの owner と CONNECT にする
   - V-1 判定基準: 運用者グループのロールへ SET ROLE して bootstrap SQL(owner 変更・CONNECT 整理)を実行できる。migrator SA で `payload migrate` が成功し、作られた表に runtime SA が DML できる。staging の SA が `payload` に接続できない
   - V-1 分岐: 成功なら本設計どおり。owner 変更の拒否はグループロールへの SET ROLE で解消する
@@ -156,12 +156,12 @@
   - _Depends: 4.3, 4.4_
   - _Requirements: 2.3, 3.4, 3.6, 12.10_
 
-- [ ] 4.6 ステージング CMS で Access JWT を検証する(aramakisai-web)
+- [x] 4.6 ステージング CMS で Access JWT を検証する(aramakisai-web)
   - 全要求で `Cf-Access-Jwt-Assertion` を CmsStagingGuardEnv の `CF_ACCESS_TEAM_DOMAIN` の公開鍵と `CF_ACCESS_AUD` で検証し、無効なら 403 を返す(StagingAccessGuard)。`/api/health` は対象外
   - 完了状態: aramakisai-web の main にマージされ、GHCR に CmsStagingGuardEnv を満たすイメージがある
   - _Requirements: 12.12, 12.13_
 
-- [ ] 4.7 ステージングの Cloud Run サービスと migrate ジョブを定義する
+- [x] 4.7 ステージングの Cloud Run サービスと migrate ジョブを定義する
   - `cms-staging`: SA `cms-staging-runtime`、min 0 / max 1(サービス単位)、1 vCPU / 512Mi、request-based 課金・startup CPU boost、probe(startup `/api/health` 5s×36、readiness 10s×3、liveness 10s×12)、ingress all・`invoker_iam_disabled = true`
   - `cms-staging-migrate`: SA `cms-staging-migrator`、タスク 1・再試行 0・タイムアウト 15 分
   - シークレットは Secret Manager から secret env(version `latest`)で渡し、通常の env(`CMS_JOBS_AUTORUN=false` 等)と CmsRuntimeEnv の値(`DB_NAME = payload_staging`、`DB_POOL_MAX` 実行時 5・migrate 2、`S3_BUCKET = aramakisai-cms-media-staging` 等)を設定する
@@ -170,7 +170,7 @@
   - _Depends: 4.3, 4.6_
   - _Requirements: 2.1, 2.2, 2.4, 2.5, 3.5, 5.4, 5.11, 10.3, 12.1_
 
-- [ ] 4.8 `cms-dev` のドメイン所有確認とドメインマッピングを定義し、V-6 と V-3 を実施する
+- [x] 4.8 `cms-dev` のドメイン所有確認とドメインマッピングを定義し、V-6 と V-3 を実施する
   - 所有確認: `data.google_site_verification_token`(DNS_TXT)→ TXT レコード → `google_site_verification_web_resource`
   - V-6 判定基準: Terraform の実行者(運用者の ADC)で確認済みになり、ドメインマッピングを作れる。V-6 分岐: できなければ Search Console で手動確認し、tech.md に Terraform 外の手順として記録する
   - `cms-dev` のドメインマッピング(`route_name = cms-staging`)と CNAME `ghs.googlehosted.com`(proxied)を作り、作成後に `default_uri_disabled = true` にする
