@@ -1,6 +1,6 @@
 # Implementation Plan
 
-本計画は design.md の Migration Strategy の段階 P0〜P7 に沿って並べる。大タスク 1 が P0、2 が P1、3 が P2、4 が P3、5 が P4、6 が P5、7 が P6、8 が P7 に対応する。
+本計画は design.md の Migration Strategy の段階 P0〜P6 に沿って並べる。大タスク 1 が P0、2 が P1、3 が P2、4 が P3、5 が P4、6 が P5、7 が P6 に対応する。
 
 - **web 側の作業**: aramakisai-web の改修も本計画に含め、該当タスクの見出しの末尾に `(aramakisai-web)` を付ける。駐車場・緊急地震速報の撤去は discontinued-features-removal の範囲で、本計画に含めない。
 - **公開リポジトリへの配慮**: 成果物・コミット・PR 本文・検証記録に、本番の件数・人数、シークレット値、内部 URL、ホームパスを書かない。
@@ -227,7 +227,7 @@
   - _Requirements: 1.3, 5.10, 10.2, 12.9, 12.10_
 
 - [ ] 4.15 マスク定義とステージング更新のワークフローを作る
-  - マスク SQL: 適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する。`email` を `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・再設定トークン・外部 IdP の ID(`authentik_sub`、S-2 で追加される列を含む)を NULL にし、ログインセッションの表を空にする
+  - マスク SQL: 適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する。`email` を `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・再設定トークン・外部 IdP の ID(`authentik_sub`)を NULL にし、ログインセッションの表を空にする
   - ワークフロー: `workflow_dispatch` のみ、Environment `cms-staging-refresh`(reviewer は team `infra`、管理者 bypass 無効、main のみ)を作って承認を要求する。WIF で `cms-staging-refresh` を impersonate し、`payload_refresh` を作り直して本番を復元 → 列検査とマスク → `payload_staging` を作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → `payload_refresh` を空にする
   - 失敗時も `payload_refresh` を空にする手順を `if: always()` で必ず実行する。ログにデータ・値を出さない
   - 完了状態: 承認後の実行でステージングが本番の複製になり、`users` のマスク対象列にマスク前の値が残っていないことを SQL で確認でき、実行後の `payload_refresh` が空である
@@ -313,30 +313,3 @@
   - K3s 上の `cms`・`cms-secrets` のマニフェストと Application を削除する(K3s 自体の撤去は S-6)
   - 完了状態: Terraform と GitOps から旧 CMS の経路とマニフェストが消え、`cms.aramakisai.com` が引き続き Cloud Run から応答している
   - _Requirements: 6.1, 5.4_
-
-- [ ] 8. P7: 残る Infisical 利用箇所を移し、Infisical を終了する
-
-- [ ] 8.1 web のワークフロー・手元スクリプトを Secret Manager から値を読むよう切り替える(aramakisai-web)
-  - `frontend-ci.yml`・`bus-timetable-update.yml` の Infisical からの取得を、WIF のプール(main で動くものは `web-ci`、PR・dev への push は `web-ci-pr`)経由の Secret Manager の取得に置き換える
-  - `scripts/dev.sh` 等の手元スクリプトを `gcloud secrets versions access` に置き換える
-  - 完了状態: aramakisai-web の main にマージされ、web のワークフロー・手元スクリプトが Secret Manager から値を読み、Infisical を使っていない
-  - _Requirements: 5.2, 5.5, 5.8, 5.9_
-
-- [ ] 8.2 CMS 以外の Infisical 利用箇所を Secret Manager に切り替える
-  - 2.2 の区分表に沿って、GitHub Actions を WIF のプール経由の取得へ、手元の運用作業を `gcloud secrets versions access` へ切り替える
-  - infra の `infra-health-check.yml`・`intrusion-response.yml` は K3s 対象の旧基盤用のため切り替えない(旧基盤とともに止める)
-  - 完了状態: 区分表の移行対象の利用箇所がすべて Secret Manager から値を読み、GitHub Secrets にシークレットを保管していない
-  - _Depends: 8.1_
-  - _Requirements: 5.2, 5.5, 5.8, 5.9_
-
-- [ ] 8.3 Infisical の利用を終了する
-  - 移行対象の切替が完了し、K3s 上の ESO・Ansible・旧基盤用の Actions が停止したこと(S-6 の進捗)を確認する
-  - GitHub Secrets の `INFISICAL_CLIENT_ID`・`INFISICAL_CLIENT_SECRET` と、HCP Terraform のワークスペースの未使用変数を削除する
-  - 完了状態: リポジトリとワークスペースに Infisical の認証情報・未使用変数が残っていない
-  - _Requirements: 5.12_
-
-- [ ] 8.4 運用ドキュメントのシークレットの保管先と手順を改める
-  - CLAUDE.md・steering(tech.md・structure.md・dr.md)のシークレットの保管先、取得手順、Terraform の実行方法を Secret Manager に改め、新しいファイルと Terraform 外の設定(運用者グループ、Search Console の所有者、R2 のライフサイクル、Environment)を記載する
-  - aramakisai-web の `docs/cms-operations.md` のシークレットの保管先と取得手順を Secret Manager に改める
-  - 完了状態: ドキュメントに Infisical を前提にした手順が残らず、Secret Manager での取得手順が書かれている
-  - _Requirements: 5.13, 11.4_

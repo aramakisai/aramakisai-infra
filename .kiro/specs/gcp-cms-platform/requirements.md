@@ -22,9 +22,10 @@ CMS（Payload）の稼働基盤を K3s から GCP へ移す。
 荒牧祭 CMS（Payload 3.x）の稼働基盤を、Hetzner 上の K3s（Deployment・CloudNativePG・Hetzner Object Storage・ArgoCD フック）から GCP（asia-northeast1）と Cloudflare R2 へ移す。公開経路は Cloudflare プロキシ配下の `cms.aramakisai.com` のまま維持し、既存の Cloudflare 設定（メディアキャッシュ・公開 JSON キャッシュ・ログイン rate limit）を引き続き効かせる。GCP リソースは既存 aramakisai-infra の Terraform（HCP Terraform）で管理する。移行は 2027 年度の年度切替より前、かつ 2027-03-31 までに完了させる。
 
 ## Boundary Context
-- **In scope**: GCP プロジェクトと IAM、Cloud Run での CMS 実行、Cloud SQL for PostgreSQL とそのバックアップ、Infisical の全キーと全利用箇所（CMS の実行時・GitHub Actions・Terraform の実行・手元の運用作業）の Secret Manager への移行と Infisical の利用終了、Google ログイン障害時の GCP 権限による管理者アクセス、`cms.aramakisai.com` の公開経路と Cloudflare 設定の付け替え、CMS メディア（`media`）の R2 移行、年度アーカイブ用 R2 バケットの作成、PR プレビューと対になるステージング CMS（本番と同じ Cloud SQL インスタンス内の別データベースと専用の R2、マスクした本番データの複製）、payload DB の移行、GitHub Actions からのデプロイとマイグレーション・GRANT・ANALYZE の代替、イメージ置き場所の決定
-- **Out of scope**: `parking_snapshots` とその保存データ（駐車場は移行後の構成に持ち込まない）、旧 `directus` DB、Google ログインと権限判定（S-2 google-login-rbac）、SMTP リレーへの切替（S-3 mail-workspace-migration）、cms-worker が担うジョブの移行と Cloud Scheduler（S-4 cms-jobs-cloud-run）、監視・アラート・uptime check（S-5 cloud-monitoring-migration）、Hetzner・K3s・ArgoCD・Cloudflare Tunnel の撤去と `api.aramakisai.com` の旧画像リダイレクトの付け替え（S-6 legacy-infra-decommission）
+- **In scope**: GCP プロジェクトと IAM、Cloud Run での CMS 実行、Cloud SQL for PostgreSQL とそのバックアップ、Infisical の全キーの棚卸しと、CMS の実行時・`cms-ci.yml`・Terraform の実行・手元の運用作業で使うシークレットの Secret Manager への移行、Google ログイン障害時の GCP 権限による管理者アクセス、`cms.aramakisai.com` の公開経路と Cloudflare 設定の付け替え、CMS メディア（`media`）の R2 移行、年度アーカイブ用 R2 バケットの作成、PR プレビューと対になるステージング CMS（本番と同じ Cloud SQL インスタンス内の別データベースと専用の R2、マスクした本番データの複製）、payload DB の移行、GitHub Actions からのデプロイとマイグレーション・GRANT・ANALYZE の代替、イメージ置き場所の決定
+- **Out of scope**: `parking_snapshots` とその保存データ（駐車場は移行後の構成に持ち込まない）、旧 `directus` DB、Google ログインと権限判定（S-2 google-login-rbac）、SMTP リレーへの切替（S-3 mail-workspace-migration）、cms-worker が担うジョブの移行と Cloud Scheduler（S-4 cms-jobs-cloud-run）、監視・アラート・uptime check（S-5 cloud-monitoring-migration）、Hetzner・K3s・ArgoCD・Cloudflare Tunnel の撤去と `api.aramakisai.com` の旧画像リダイレクトの付け替え、aramakisai-web の `frontend-ci.yml`・`bus-timetable-update.yml` 等の CMS 以外のワークフローと手元スクリプト・infra の CMS 以外の Infisical 利用箇所の Secret Manager への切替、Infisical の利用終了、運用ドキュメントのシークレット記載の改訂（S-6 legacy-infra-decommission）
 - **Adjacent expectations**: aramakisai-web の年度アーカイブ spec が binding `ARCHIVE_BUCKET` で本 spec の作成する R2 バケットを参照する。S-4 は本 spec の Cloud Run サービス・Secret Manager・Cloud SQL を前提にジョブ実行を載せる。S-5 は本 spec の Cloud Run・Cloud SQL を監視対象にする。旧 Directus アセットの Bulk Redirect は `https://cms.aramakisai.com/api/media/serve/<id>/original` を転送先にしており、本 spec の移行後もこの URL が有効であることを前提にする
+- **Dependencies**: 本番切替（tasks 6.1）の開始条件として、S-3 mail-workspace-migration の SMTP と S-4 cms-jobs-cloud-run のジョブ実行が `cms-prod` で使える状態を待つ。それ以外に他 spec の完了を待たない
 
 ## Requirements
 
@@ -69,23 +70,21 @@ CMS（Payload）の稼働基盤を K3s から GCP へ移す。
 4. If 定期エクスポートの作成または R2 への保管が失敗したとき, then the CMS 基盤 shall その失敗をログに記録する
 5. When インフラ運用者が R2 に保管したエクスポートから復元するとき, the CMS 基盤 shall そのエクスポートを空の PostgreSQL に復元できる形式で保管している
 
-### Requirement 5: シークレット管理（Infisical から Secret Manager への全面移行）
-**Objective:** As a インフラ運用者, I want Infisical にあるシークレットとその利用箇所をすべて Secret Manager へ移して Infisical をやめたい, so that シークレットの正本が 1 か所になり、Infisical との二重管理が生じない
+### Requirement 5: シークレット管理（Infisical から Secret Manager への移行）
+**Objective:** As a インフラ運用者, I want Infisical にあるシークレットを棚卸しし、CMS の実行時・`cms-ci.yml`・Terraform の実行・手元の運用作業で使うものを Secret Manager へ移したい, so that CMS 基盤のシークレットの正本が Secret Manager になる
 
 #### Acceptance Criteria
 1. The CMS 基盤 shall Infisical プロジェクトの全環境（prod・staging 等）の全キーを棚卸しし、各キーを Secret Manager へ移す・秘密でない設定値としてリポジトリまたは Terraform の変数に置く・不要として移さない、のいずれかに分類して記録する
 2. The CMS 基盤 shall Infisical を参照している利用箇所を、CMS の実行時（`cms-secrets` の ExternalSecret）、GitHub Actions（aramakisai-web の `cms-ci.yml`・`frontend-ci.yml`・`bus-timetable-update.yml` 等）、Terraform の実行（`infisical run -- terraform ...`）、手元からの運用作業（`infisical run --env=prod` での本番 DB 接続やスクリプト実行）、aramakisai-infra・aramakisai-web 以外のリポジトリの区分で棚卸しする
 3. The CMS 基盤 shall Secret Manager へ移すと分類したキーを、そのキーの利用箇所を切り替える前に Secret Manager に登録する
 4. The CMS 基盤 shall CMS が実行時に使うシークレットを Secret Manager から Cloud Run サービスと Cloud Run のジョブに渡し、ExternalSecret と Kubernetes Secret を経由しない
-5. The CMS 基盤 shall GitHub Actions のワークフローが Workload Identity 連携で GCP に認証して Secret Manager から値を取得し、GitHub Secrets にシークレットを保管しない状態にする
+5. The CMS 基盤 shall aramakisai-web の `cms-ci.yml` が Workload Identity 連携で GCP に認証して Secret Manager から値を取得し、GitHub Secrets にシークレットを保管しない状態にする
 6. The CMS 基盤 shall Terraform の実行に必要なシークレットを、実行するインフラ運用者自身の GCP 権限で Secret Manager から取得させ、`infisical run` を使わない状態にする
 7. Where シークレットの値を Terraform が生成または出力する（Cloudflare Access のサービストークン等）, the CMS 基盤 shall その値を Terraform から Secret Manager へ直接書き込み、人の手による転記を介さない
 8. When インフラ運用者が手元から本番の CMS DB に接続する、または本番向けの CMS スクリプトを実行するとき, the CMS 基盤 shall Infisical を使わず、運用者自身の GCP 権限で必要な接続情報とシークレットを得られる手段を提供する
 9. The CMS 基盤 shall シークレットの値を Terraform のコード・公開リポジトリ・CI のログに含めない
 10. The CMS 基盤 shall 各シークレットの読み取り権限を、そのシークレットを使うサービスアカウントとインフラ運用者のグループに限る
 11. When Secret Manager のシークレットの値を更新したとき, the CMS 基盤 shall 次のデプロイ以降の利用箇所が更新後の値を使う
-12. When 移行対象の利用箇所がすべて Secret Manager に切り替わり、かつ旧基盤で Infisical を使うもの（K3s 上の ExternalSecret、Ansible、旧基盤用の GitHub Actions）が停止したとき, the CMS 基盤 shall Infisical の利用を終了し、GitHub Secrets の `INFISICAL_CLIENT_ID`・`INFISICAL_CLIENT_SECRET` と、HCP Terraform のワークスペースに残る未使用の変数を削除する
-13. When Infisical の利用を終了したとき, the CMS 基盤 shall 運用ドキュメント（CLAUDE.md、steering、aramakisai-web の CMS 運用ドキュメント等）のシークレットの保管先と取得手順の記載を Secret Manager に改める
 
 ### Requirement 6: 公開経路と Cloudflare 連携
 **Objective:** As a CMS 利用者, I want 移行後も同じ URL で CMS を使いたい, so that 公開サイト・管理画面・既存リンクが移行の影響を受けない
