@@ -63,17 +63,19 @@ Infisical の終了とともに参照されなくなる。
 0. 旧 CMS の応答ハッシュを取る。移行前から存在する media の ID を数件選び、旧 CMS の `https://cms.aramakisai.com/api/media/serve/<id>/original` の応答の SHA-256 を `"$work/media-hash-old.txt"` に保存する(手順 1 で旧 CMS を止める前に行う)。
 1. GitOps のコミットで `cms`・`cms-worker` の replicas を 0 にし、ArgoCD の sync で書き込みを止める。
 2. CNPG の `payload` をダンプする。primary の Pod は `make kubectl ARGS="get pods -n prod -l cnpg.io/instanceRole=primary -o name"` で調べる。
-   `make kubectl ARGS="exec -n prod <primary Pod> -- pg_dump --format=custom -d payload" > "$work/payload.dump"`(出力はリダイレクトで受ける)。
+   `make kubectl ARGS="exec -n prod <primary Pod> -- pg_dump --format=custom -d payload" > "$work/payload.dump"`(出力はリダイレクトで受ける)。`make kubectl` の exec は接続が切れて途中で終わることがある。終了コードが 0 になるまで取り直し、`pg_restore --list "$work/payload.dump" > /dev/null` が成功することを確かめる。
 3. Auth Proxy を起動して `payload` へ復元する。本人の ADC(`gcloud auth application-default login`)で入る。
    ```bash
    cloud-sql-proxy --auto-iam-authn --port 15432 aramakisai-home-page:asia-northeast1:cms &
    proxy_pid=$!
    # pg_isready -h 127.0.0.1 -p 15432 が成功するまで待つ
    migrator=cms-prod-migrator@aramakisai-home-page.iam # confidential:allow
-   PGSSLMODE=disable pg_restore -h 127.0.0.1 -p 15432 -U "$(gcloud config get-value account)" -d payload \
+   docker run --rm --network host -v "$work:/work:ro" -e PGSSLMODE=disable postgres:16 \
+     pg_restore -h 127.0.0.1 -p 15432 -U "$(gcloud config get-value account)" -d payload \
      --no-owner --no-privileges --exit-on-error --single-transaction \
-     --role="$migrator" "$work/payload.dump"
+     --role="$migrator" /work/payload.dump
    ```
+   `pg_restore` はサーバーと同じメジャー 16 を使う。17 以降のクライアントは PG16 が受け付けない設定(`transaction_timeout`)を出力して失敗するため、手元のクライアントが 16 でなければ上のように `postgres:16` のイメージで実行する。Auth Proxy は ADC で起動する(`--token` は `--auto-iam-authn` と併用できない)。
    `--role` は DB の owner(`cms-prod-migrator` の DB ユーザー名)。失敗したら切り戻す(`--single-transaction` のため `payload` は空のまま)。
 4. 行数を比較する(下記)。不一致なら切り戻す。
 5. メディアを同期する。Hetzner Object Storage の `payload-uploads/` 配下を、`parking-snapshots/` を除き同じキーで R2 `aramakisai-cms-media` へコピーし、オブジェクト数とサイズの合計を比較する。
