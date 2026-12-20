@@ -241,7 +241,7 @@
 
 - [ ] 5. P4: 本番の実行設定を作り、移行をリハーサルする
 
-- [ ] 5.1 本番の Cloud Run サービスと migrate ジョブを定義する
+- [x] 5.1 本番の Cloud Run サービスと migrate ジョブを定義する
   - `cms-prod`: SA `cms-prod-runtime`、min 0 / max は 4.5 で確定した値(サービス単位)、ほかの設定は 4.7 と同じ値
   - `cms-prod` は作成時から run.app の URL を無効にする
   - `cms-prod-migrate`: SA `cms-prod-migrator`、`DB_READER_ROLES` に db-export・staging-refresh を設定
@@ -249,7 +249,7 @@
   - _Depends: 4.3, 4.4_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 3.5, 3.6, 5.4, 5.11_
 
-- [ ] 5.2 移行手順と運用手順を Runbook に書く
+- [x] 5.2 移行手順と運用手順を Runbook に書く
   - 本番移行の手順、行数比較の方法、証明書の待機上限(V-3 の発行時間から決める)、切り戻しの判断基準(DNS 切替後に Cloud SQL へ書かれたデータは旧 DB に無いこと)
   - ロールバック(`update-traffic`)とその限界、Terraform の変更がロールバック中は反映されないこと
   - Google ログイン障害時の SQL 手順(対象列を明示し、変更前後の SELECT を含める)。実行委員の緊急用ローカルアカウントを作らず資格情報を保管しないこと
