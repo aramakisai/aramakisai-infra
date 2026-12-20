@@ -211,18 +211,19 @@
   - 完了状態: PR 上でステージングへのデプロイが通り、6.2 の後に aramakisai-web の main にマージされ、`cms-ci.yml` が CmsDeployPipeline の契約を満たしている
   - _Requirements: 10.4, 10.5, 10.6, 10.7, 10.9, 10.10, 12.4_
 
-- [ ] 4.13 ステージングでデプロイパイプラインを検証する
+- [x] 4.13 ステージングでデプロイパイプラインを検証する
   - (1) 正常なマイグレーション、(2) 失敗するマイグレーション(トラフィックが移らない)、(3) readiness が失敗するイメージ、(4) 連続した 2 件のデプロイの直列化、(5) `update-traffic` でのロールバック、をステージングで確認する
   - デプロイされたリビジョンのラベル `commit-sha` とイメージの digest で、稼働中のコミットを運用者が確認できることを確かめる
   - 完了状態: 5 項目の結果が記録され、失敗ケースでトラフィックが旧リビジョンのまま残っている
+  - 結果(2026-12-20): 検証用の PR で 5 項目とも期待どおりに動いた。(1) migrate が成功し、新リビジョンにトラフィックが 100% 移った。(2) Cloud Run のジョブでだけ失敗するマイグレーションを入れると、migrate ジョブが失敗してサービスのデプロイは skip され、トラフィックは旧リビジョンのまま残った。(3) `/api/health` が 503 を返すイメージでは、startup probe の失敗でデプロイが失敗し、トラフィックは旧リビジョンのまま残った。(4) 2 件目のデプロイジョブは pending で待ち、1 件目の終了後に取り消されずに実行された。同じ PR に間を空けずに 2 回 push すると、verify の `cancel-in-progress` で 1 件目は deploy まで進まない。(5) `update-traffic --to-revisions` で旧リビジョンへ戻り、`/api/health` が成功した。稼働中のコミットは `gcloud run services describe` のトラフィック先と `gcloud run revisions describe` のラベル `commit-sha`・`status.imageDigest` で確かめられる(digest は CI が push した OCI index の amd64 子 manifest)。PR 起動のデプロイでは `github.sha` が PR の merge コミットのため、ラベルはビルドした merge コミットを指す
   - _Depends: 4.12_
   - _Requirements: 10.4, 10.5, 10.6, 10.8, 10.9, 10.10, 12.4_
 
-- [ ] 4.14 権限の分離を実測する
+- [x] 4.14 権限の分離を実測する
   - 遮断されるべき経路: ステージングの runtime・migrator で `payload` への接続が拒否される、ステージングの R2 キーで本番バケットへの書き込みが拒否される、`cms-staging-deployer` で `cms-prod` の更新が拒否される、`cms-prod-deploy` のプールに PR の実行からトークン交換できない
   - 通るべき経路: 運用者の手元接続、プレビュー Worker のサービストークン、人の Access ログイン
   - 完了状態: 各経路の拒否・成功が実測で記録されている
-  - 結果(2026-12-20): ステージングの R2 キーで本番バケットへの PUT は AccessDenied(ステージングのバケットへは成功)。ステージングの runtime・migrator は `has_database_privilege` で `payload` の CONNECT が無く `payload_staging` にはある(運用者は SA を impersonate できないため接続の試行はしていない)。`cms-prod`・`cms-prod-migrate` の IAM は `cms-prod-deployer` の run.developer だけで、`cms-staging-deployer` にはプロジェクトのロールも無い。`cms-prod-deploy` のプロバイダ条件は main への push・workflow_dispatch に限られ、PR の実行は `cms-staging-deploy` で認証している。運用者の手元接続とプレビューのサービストークン(200、無しは Access へ 302)は成功。人の Access ログインは、実ブラウザで Access を通ってステージング CMS の管理画面に届いた
+  - 結果(2026-12-20): ステージングの R2 キーで本番バケットへの PUT は AccessDenied(ステージングのバケットへは成功)。ステージングの runtime・migrator は `has_database_privilege` で `payload` の CONNECT が無く `payload_staging` にはある。`cms-staging-migrate` を `DB_NAME=payload` に上書きして実行すると、接続が `User does not have CONNECT privilege.` で拒否されてジョブが失敗した。`cms-prod`・`cms-prod-migrate` の IAM は `cms-prod-deployer` の run.developer だけで、`cms-staging-deployer` にはプロジェクトのロールも無い。`cms-prod-deploy` のプロバイダ条件は main への push・workflow_dispatch に限られ、PR の実行は `cms-staging-deploy` で認証している。運用者の手元接続とプレビューのサービストークン(200、無しは Access へ 302)は成功。人の Access ログインは、実ブラウザで Access を通ってステージング CMS の管理画面に届いた
   - _Requirements: 1.3, 5.10, 10.2, 12.9, 12.10_
 
 - [ ] 4.15 マスク定義とステージング更新のワークフローを作る
