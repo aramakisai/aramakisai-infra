@@ -228,6 +228,7 @@
   - ワークフロー: `workflow_dispatch` のみ、Environment `cms-staging-refresh`(reviewer は team `infra`、管理者 bypass 無効、main のみ)を作って承認を要求する。WIF で `cms-staging-refresh` を impersonate し、`payload_refresh` を作り直して本番を復元 → 列検査とマスク → `payload_staging` を作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → `payload_refresh` を空にする
   - 失敗時も `payload_refresh` を空にする手順を `if: always()` で必ず実行する。ログにデータ・値を出さない
   - 完了状態: 承認後の実行でステージングが本番の複製になり、`users` のマスク対象列にマスク前の値が残っていないことを SQL で確認でき、実行後の `payload_refresh` が空である
+  - 状態(2026-12-20): ワークフローとマスク SQL は実装済み。マスク SQL は PostgreSQL 16 に Payload の全 migration を適用した `users` で、期待列との一致・マスク後に元の値が残らないこと・未知の列での中止を実測した。承認後の実行による確認は、本番の `payload` にデータが入った後(6.x)に行う
   - _Requirements: 12.6, 12.7, 12.8_
 
 - [ ] 4.16 (P) DB の定期エクスポートのワークフローを作る
