@@ -194,10 +194,11 @@
   - _Depends: 4.9_
   - _Requirements: 12.5, 12.12, 12.13, 12.14_
 
-- [ ] 4.11 (P) V-4 を実施する
+- [x] 4.11 (P) V-4 を実施する
   - V-4 判定基準: ステージング CMS の管理画面からの画像アップロードと表示、削除が成功する
   - V-4 分岐: 通れば変更なし。失敗すれば aramakisai-web の S3 クライアントに `WHEN_REQUIRED` を設定する
   - 完了状態: V-4 の結果が記録され、ステージングでメディアのアップロード・表示・削除が成功している
+  - 結果(2026-12-20): 通った。分岐は変更なし。ステージング CMS の管理画面から画像をアップロードした(WebP に変換されて R2 に保存)。サービストークン付きのファイル取得は 200 で、本文のハッシュは R2 上のオブジェクトと一致し、管理画面にも表示された。管理画面から削除すると R2 からオブジェクトが消えた。削除後もエッジキャッシュからは応答が続いた。purge はジョブとしてキューに積まれ、ジョブの実行は S-4 の範囲のため、ステージングでは実行されない
   - _Boundary: MediaStorage, CmsRunServices_
   - _Depends: 4.7_
   - _Requirements: 7.1, 12.3_
@@ -237,6 +238,7 @@
   - WIF で `cms-db-export` を impersonate → Auth Proxy(`--auto-iam-authn`)→ `pg_dump --format=custom --no-owner --no-privileges`(本番サーバーと同じメジャー 16 のクライアント)→ `payload/<UTC 日時>.dump` で保管 → オブジェクトの存在とサイズを確認する
   - どの段階で失敗してもジョブを失敗させる。ログにデータ・値を出さない
   - 完了状態: 実行でエクスポートが R2 に保管され、そのエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner` で復元できる
+  - 状態(2026-12-20): schedule・workflow_dispatch の実行でエクスポートが R2 に保管されることと、最新のエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner --exit-on-error` で復元できる(終了コード 0)ことを実測した。このエクスポートは本番の `payload` が空の時点のもので表を含まない。表を含むエクスポートの復元確認は、本番の `payload` にデータが入った後(6.x)に行う
   - _Boundary: DbExportWorkflow_
   - _Requirements: 4.3, 4.4, 4.5, 5.9_
 
