@@ -119,6 +119,7 @@ resource "google_cloud_run_v2_service" "cms_staging" {
       template[0].labels["commit-sha"],
       template[0].labels["client"],
       template[0].labels["client_version"],
+      template[0].labels["goog-terraform-provisioned"],
       client,
       client_version,
       traffic,
