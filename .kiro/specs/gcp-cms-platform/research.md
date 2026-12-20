@@ -112,6 +112,7 @@
   - SA の DB ユーザー名はメールから `.gserviceaccount.com` を除いたもの。ログインには `cloudsql.instances.login` 権限が要る。
   - 組み込みユーザーは `cloudsqlsuperuser`(CREATEROLE・CREATEDB・LOGIN)。真の superuser は作れない。
   - データベースの既定では PUBLIC が CONNECT と TEMPORARY を持つ。CONNECT は接続開始時に検査される。owner は既定の権限を REVOKE できる。
+  - 実測(V-1、2026-12-20): 運用者グループのロールへ SET ROLE して bootstrap.sql を 3 データベースに適用でき、2 回目の適用でも owner と ACL は変わらなかった。migrator SA の migrate ジョブ(`cms-staging-migrate`)で `payload migrate` が "Done." で終わり、GRANT 後に runtime SA が `public` の表へ INSERT できた。staging の SA は `payload` の ACL に含まれない。分岐は本設計どおり。
 - **Implications**: ロールの所属(membership)は SQL の GRANT ではなく `database_roles` で Terraform から付ける(PG16 の ADMIN OPTION 制約を避ける)。データベースの owner 変更と CONNECT の整理だけは、運用者が一度だけ実行する bootstrap SQL に残る(V-1 で可否を確認)。
 
 ### Cloud Run: 実行・ジョブ・イメージ・シークレット
@@ -145,6 +146,7 @@
   - provider 4.52.9 には `cloudflare_zone_setting`(単一設定)が無い。`cloudflare_zone_settings_override` のソースは「設定したキーだけを送る」と読めるが、リポジトリのコメントは「全設定を書き戻して失敗した」としており、どちらが正しいかは未検証。
   - 実測(V-0、2026-12-19): `http_request_dynamic_redirect` の entrypoint の GET は 404(ルールセット未作成)で、認証・権限は通った。Single Redirect を作成し、`cloudflare_zone_settings_override` の plan は `always_use_https` の 1 キーだけで、apply も成功した(provider の書き戻し問題は起きなかった)。apply 後、`cms-dev` 以外のホスト(apex・www・dev・cms)の HTTP がクエリを保って 301 で HTTPS へ転送される。cms は本番切替まで旧 CMS を指すため転送対象に含め、本番切替の apply で除外に加える(design の HttpsRedirect)。
   - 観測: `cms-dev` の HTTP は、転送ルールの対象外かつ Always Use HTTPS オフでも Cloudflare が 301 で HTTPS へ転送する(Access アプリが保護するホストのため)。証明書の HTTP 検証への影響は V-3 で確かめる。
+  - 実測(V-3、2026-12-19〜20): ドメインマッピングの作成(2026-12-19 12:14Z)から約 18 時間、`CertificatePending`(challenge data was not visible)のままだった。acme-challenge パスの Access bypass を適用した約 1 時間後(2026-12-20 07:41Z)に `CertificateProvisioned` になった。作成から発行まで約 19.5 時間。発行時点では同じパスの Configuration Rule(ssl flexible)はトークン権限の不足で未作成で、その後に作成した。Cloud Run は存在しない challenge トークンのパスに HTTP で要求すると 302 で HTTPS へ転送する。発行後、サービストークン付きの `https://cms-dev.aramakisai.com/api/health`・`/api/globals/site_settings`・`/admin/login` は 200、サービストークン無しの `/` と `/api/health` は Access のログインへ 302、run.app の URL は 404。
 - **Implications**: Single Redirect の前にトークンへ Single Redirect の Edit を足す(V-0)。Always Use HTTPS は `cloudflare_zone_settings_override` に `always_use_https` だけを書き、plan がその 1 キーだけを変えることを確認する(V-0)。
 
 ### Cloudflare: R2・Access
