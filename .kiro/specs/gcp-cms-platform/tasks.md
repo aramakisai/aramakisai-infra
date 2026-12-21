@@ -236,13 +236,13 @@
   - 状態(2026-12-21): `cms-staging-refresh` に `payload` の `public` スキーマの USAGE を付けた(4.16)うえで main でワークフローを起動し、Environment の承認待ち
   - _Requirements: 12.6, 12.7, 12.8_
 
-- [ ] 4.16 (P) DB の定期エクスポートのワークフローを作る
+- [x] 4.16 (P) DB の定期エクスポートのワークフローを作る
   - `schedule`(毎日 1 回、仮で JST 04:00)と `workflow_dispatch`、main のみ、`concurrency.group: cms-db-export`
   - WIF で `cms-db-export` を impersonate → Auth Proxy(`--auto-iam-authn`)→ `pg_dump --format=custom --no-owner --no-privileges`(本番サーバーと同じメジャー 16 のクライアント)→ `payload/<UTC 日時>.dump` で保管 → オブジェクトの存在とサイズを確認する
   - どの段階で失敗してもジョブを失敗させる。ログにデータ・値を出さない
   - 完了状態: 実行でエクスポートが R2 に保管され、そのエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner` で復元できる
   - 状態(2026-12-20): schedule・workflow_dispatch の実行でエクスポートが R2 に保管されることと、最新のエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner --exit-on-error` で復元できる(終了コード 0)ことを実測した。このエクスポートは本番の `payload` が空の時点のもので表を含まない。表を含むエクスポートの復元確認は、本番の `payload` にデータが入った後(6.x)に行う
-  - 状態(2026-12-21): 本番の `payload` にデータが入った状態での最初の実行は、`pg_dump` が `permission denied for schema public` で失敗した。作り直した `public` スキーマには読み取り用ロールの USAGE が無く、migrate ジョブの GRANT も表とシーケンスの SELECT しか付けていなかった。aramakisai-web の `cms/src/db/grants.ts` で USAGE も付けるようにし、本番の migrate ジョブを実行した。`cms-db-export` と `cms-staging-refresh` は USAGE と全表の SELECT を持ち、CREATE と書き込みの権限は無い。再実行でエクスポートが R2 に保管された。表を含むエクスポートの復元は未確認
+  - 状態(2026-12-21): 本番の `payload` にデータが入った状態での最初の実行は、`pg_dump` が `permission denied for schema public` で失敗した。作り直した `public` スキーマには読み取り用ロールの USAGE が無く、migrate ジョブの GRANT も表とシーケンスの SELECT しか付けていなかった。aramakisai-web の `cms/src/db/grants.ts` で USAGE も付けるようにし、本番の migrate ジョブを実行した。`cms-db-export` と `cms-staging-refresh` は USAGE と全表の SELECT を持ち、CREATE と書き込みの権限は無い。再実行でエクスポートが R2 に保管された。そのエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner --exit-on-error` で復元でき(終了コード 0)、全テーブルの行数が移行時と一致した
   - _Boundary: DbExportWorkflow_
   - _Requirements: 4.3, 4.4, 4.5, 5.9_
 
