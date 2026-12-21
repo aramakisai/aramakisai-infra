@@ -714,7 +714,7 @@ interface CmsStagingGuardEnv {
 
 #### FrontendStagingAccess(aramakisai-web との契約)
 - プレビュー(`*.workers.dev`)と dev の Worker は、ビルド時の CMS の URL を `https://cms-dev.aramakisai.com` にし、サーバー側の取得にサービストークンのヘッダを付ける(12.5・12.13)。値は `web-ci-pr` プールで SecretStore から取得し、`--secrets-file` で Worker の secret に渡す。
-- ブラウザからのメディア表示(12.14)は V-2 の結果で決める。
+- ブラウザからのメディア表示(12.14)は V-2 の結果で決める。プレビューで表示できなかったため、中継方式を採る(tasks.md 4.10)。
   - 表示できる場合: 現行どおり CMS の URL を `<img>` に出す。
   - 表示できない場合: frontend の Worker が同一オリジンのパスでメディアを中継し、サーバー側でサービストークンを付けて cms-dev から取得する(aramakisai-web の改修)。Access の bypass で `/api/media/` を公開する案は 12.12 に反するため採らない。
 
