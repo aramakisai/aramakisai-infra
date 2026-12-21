@@ -1,8 +1,8 @@
 ---
-# Payload CMS
-# wave: 1 — cms-secrets (wave 0) の Secret が揃ってから本体を同期する。
-# payload ロールは本 Application 内の db-cluster.yaml (sync-wave -1) の
-# managed.roles が作るため、PreSync の cms-db-init より必ず先に適用される
+# 旧 K3s 版 Payload CMS の DB (CNPG Cluster directus-db) とそのバックアップ・監視・NetworkPolicy。
+# 本番 CMS は Cloud Run へ移行済み。この Application は prune と finalizer が有効なため、
+# 削除や path の変更で Cluster が消えると旧 DB を復元できなくなる。
+# managed.roles が参照する Secret は cms-secrets (wave 0) が先に用意する
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

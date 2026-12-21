@@ -168,7 +168,7 @@ ssh root@prod-node-1 'D=/var/lib/rancher/k3s/server/tls/etcd
 
 ### A-5. データ層を冗長化する
 
-CMS (`directus-db`、namespace `prod`) と認証基盤 (`zitadel-db`、namespace `zitadel`) の `db-cluster.yaml` を `instances: 3` にし、別ノードへ配置する制約を加える PR をマージして ArgoCD で同期する。
+旧 CMS の DB (`directus-db`、namespace `prod`) と認証基盤 (`zitadel-db`、namespace `zitadel`) の `db-cluster.yaml` を `instances: 3` にし、別ノードへ配置する制約を加える PR をマージして ArgoCD で同期する。
 
 ```bash
 make kubectl ARGS="get cluster -A"
@@ -219,7 +219,7 @@ make kubectl ARGS="get applications -n argocd"
 
 ### A-8. ステートレスワークロードを分散する (条件付き)
 
-負荷試験の判定でステートレス分散が必要と確定した場合に限る。`gitops/manifests/prod/cms/deployment.yaml` の `replicas` と分散配置の制約を PR で変更し、変更前の値を PR 本文に残す。直接 `kubectl scale` しない。
+負荷試験の判定でステートレス分散が必要と確定した場合に限る。`gitops/manifests/prod/zitadel/deployment.yaml` の `replicas` と分散配置の制約を PR で変更し、変更前の値を PR 本文に残す。直接 `kubectl scale` しない。
 
 検証: k3d で Deployment の複数ノードへの分散 (6 レプリカが 3 ノードへ分散) を確認。本番のアプリケーションでの分散と、DB 接続数・Cloudflare 経由の挙動は **未検証**。
 
@@ -240,9 +240,7 @@ A-1 と同じ手順でスナップショット名を `pre-scalein` として取�
 A-8 で変更した `replicas` と配置制約を変更前の値へ戻す PR をマージする。削除対象ノード上で稼働するものを事前に減らす。
 
 - cloudflared (`gitops/manifests/prod/cloudflared/deployment.yaml`): `replicas` を `3` から `2` (3 ノード化前の値) へ戻し、`strategy` と `topologySpreadConstraints` を外して `pdb.yaml` を削除する。`prod-node-1` 以外の Pod は削除対象ノードの drain で退避される。
-- CMS (`gitops/manifests/prod/cms/deployment.yaml`): `replicas: 1`、`strategy: Recreate`、`topologySpreadConstraints` なし、`pdb.yaml` 削除、resources は requests cpu `250m`・limits cpu `2000m` へ戻す。
 - Zitadel (`gitops/manifests/prod/zitadel/deployment.yaml`): `replicas` を `3` から `1` へ戻す。
-- `DATABASE_REPLICA_URL` (`directus-db-ro` 接続) を `cms`・`cms-worker`・`cms-migrate` と `cms-secrets` の ExternalSecret から外す。B-3 で待機系を削除すると読み取りレプリカが無くなるため、B-3 より前に反映する。未設定のとき CMS は primary のみで起動する。
 
 検証: k3d で Deployment のレプリカ数を元に戻す操作を確認 (**k3d**)。
 

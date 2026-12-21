@@ -63,7 +63,7 @@ Terraform でクラウドリソースを定義し、Ansible で K3s クラスタ
 | サービス | Namespace | 用途 |
 |---------|-----------|------|
 | [Zitadel](https://zitadel.com) | `prod` | Identity Provider (SSO) |
-| [Directus](https://directus.io) | `prod` / `staging` | Headless CMS |
+| CNPG `directus-db` | `prod` | 旧 CMS の DB。CMS 本体は Cloud Run で動き、K3s には旧データの保全用に残している |
 | [Docker Mailserver (DMS)](https://docker-mailserver.github.io/docker-mailserver/) | `prod` | メールサーバー |
 | cloudflared | `cloudflared` | Cloudflare Tunnel クライアント |
 | [ESO](https://external-secrets.io) | `external-secrets` | Kubernetes ↔ Infisical シークレット同期 |
