@@ -53,14 +53,15 @@ Infisical の終了とともに参照されなくなる。
 ### 開始条件
 
 - リハーサル(CNPG の `payload` のダンプを `payload` へ復元して行数を比較し、migrate ジョブを実行し、メディアを R2 へコピーして比較した結果)が成功し、所要時間が記録されている。リハーサルの後は「`payload` を空にする」手順で `payload` を空に戻してある。
-- Cloud Run 上の CMS でメール送信とジョブ実行が使える。
 - 停止時間帯を利用者へ告知済み。停止時間は「旧 CMS の停止から証明書の発行まで」で、証明書の待機上限(下記)を含めて見積もる。
 - `payload` が空である(下記「`payload` を空にする」の確認で `\dt public.*` が 0 行)。
 - 手元の作業ディレクトリ(ホーム外の一時ディレクトリ)を作ってある: `work="$(mktemp -d)"`。本番の dump とハッシュの控えはここにだけ置く。
 
+他 spec の完了は待たない。Cloud Run の CMS はジョブを実行しない(`CMS_JOBS_AUTORUN=false`)ため、cms-jobs-cloud-run が入るまで、招待メールの送信と画像のエッジキャッシュの purge はキューに残る。その間に差し替え・削除・非公開化した画像は、エッジに最長 30 日残りうる。
+
 ### 手順
 
-0. 旧 CMS の応答ハッシュを取る。移行前から存在する media の ID を数件選び、旧 CMS の `https://cms.aramakisai.com/api/media/serve/<id>/original` の応答の SHA-256 を `"$work/media-hash-old.txt"` に保存する(手順 1 で旧 CMS を止める前に行う)。
+0. 旧 CMS の応答ハッシュを取る。移行前から存在する media の ID を数件選び、下記「media のハッシュの取得」で `"$work/media-hash-old.txt"` に保存する(手順 1 で旧 CMS を止める前に行う)。
 1. GitOps のコミットで `cms`・`cms-worker` の replicas を 0 にし、ArgoCD の sync で書き込みを止める。
 2. CNPG の `payload` をダンプする。primary の Pod は `make kubectl ARGS="get pods -n prod -l cnpg.io/instanceRole=primary -o name"` で調べる。
    `make kubectl ARGS="exec -n prod <primary Pod> -- pg_dump --format=custom -d payload" > "$work/payload.dump"`(出力はリダイレクトで受ける)。`make kubectl` の exec は接続が切れて途中で終わることがある。終了コードが 0 になるまで取り直し、`pg_restore --list "$work/payload.dump" > /dev/null` が成功することを確かめる。
@@ -91,9 +92,31 @@ Infisical の終了とともに参照されなくなる。
    ```
 8. `cms.aramakisai.com` のドメインマッピングを作成し、DNS を Cloudflare Tunnel からドメインマッピングへ切り替える。これらを 1 つの Terraform コミットにまとめ、同じコミットで `cms.aramakisai.com` を証明書検証パスの設定(`cloudflare_cert_challenge_path.tf`)と HTTPS 転送の除外(`cloudflare_https_redirect.tf`)に加えて apply する。
 9. マネージド証明書の発行を待つ(待機上限は下記)。`cms-prod` は作成時から `default_uri_disabled = true` で、run.app の URL は使えない。
-10. 証明書の発行後に確認する: ログイン・管理画面の更新・サイネージ通知、手順 0 の media について新 CMS の応答の SHA-256 を `"$work/media-hash-new.txt"` に取り、`diff "$work/media-hash-old.txt" "$work/media-hash-new.txt"` が空であること。
+10. 証明書の発行後に確認する: ログイン・管理画面の更新・サイネージ通知、手順 0 と同じ ID と方法で新 CMS の応答の SHA-256 を `"$work/media-hash-new.txt"` に取り、`diff "$work/media-hash-old.txt" "$work/media-hash-new.txt"` が空であること。
 11. 6.2 の完了後に、ステージング更新(`cms-staging-refresh.yml`、手順は下記)を実行し、その後で aramakisai-web のデプロイジョブと参照先変更の PR をマージする。
 12. 切り戻し期間が終わったら、`kill "$proxy_pid"` で Auth Proxy を止め、`rm -rf -- "$work"` で dump とハッシュの控えを削除する。
+
+### media のハッシュの取得
+
+`/api/media/serve/<id>/original` は実ファイルへの 302 を返し、302 も実ファイルもエッジに最長 30 日キャッシュされる。転送先を辿らないと空の本文のハッシュになり、キャッシュを避けないと切替後も旧 CMS の応答を比べることになる。転送先の URL にはクエリが付いているため、毎回変わる値を `&` でつなぐ。
+
+```bash
+media_hash() { # 使い方: media_hash <出力ファイル> <id>...
+  local out="$1" base=https://cms.aramakisai.com bust id url sep
+  shift
+  bust="$(date +%s%N)"
+  : > "$out"
+  for id in "$@"; do
+    url="$(curl -fsS -o /dev/null -w '%{redirect_url}' "$base/api/media/serve/$id/original?v=$bust")"
+    [ -n "$url" ] || { echo "id=$id: 転送先が無い" >&2; return 1; }
+    case "$url" in *\?*) sep='&' ;; *) sep='?' ;; esac
+    curl -fsS -D "$work/media-headers" -o "$work/media-body" "$url${sep}v=$bust" || return 1
+    grep -i '^cf-cache-status' "$work/media-headers"   # HIT でないこと
+    echo "$id $(sha256sum < "$work/media-body" | cut -d' ' -f1)" >> "$out"
+  done
+  rm -f "$work/media-headers" "$work/media-body"
+}
+```
 
 ### 行数比較
 
@@ -132,12 +155,27 @@ COMMIT;
 
 ### 証明書の待機上限
 
-マネージド証明書は、ドメインマッピングの作成から発行まで、検証パスが届かない構成で約 19.5 時間(検証パスを Access から外す前の約 18 時間の未発行を含む)、検証パスを通した後は約 1 時間かかった。公式の最長は 24 時間。
+マネージド証明書は、ドメインマッピングの作成から発行まで、検証パスが届かない構成で約 19.5 時間(検証パスを Access から外す前の約 18 時間の未発行を含む)、検証パスを通した後は約 1 時間かかった。本番(2026-12-21)は DNS の切替から約 7 分で発行された。発行後も配信に反映されるまで約 4 分間 525 が続いたため、発行の確認だけでなく `https://cms.aramakisai.com/api/health` が 200 を返すことまで確認する。公式の最長は 24 時間。
 
-- 待機上限は DNS 切替から 3 時間とする。通る構成での実測(約 1 時間)に余裕を持たせた値で、全面停止を許容できる上限として置く。
+- 待機上限は DNS 切替から 3 時間とする。通る構成での最長の実測(約 1 時間)に余裕を持たせた値で、全面停止を許容できる上限として置く。
 - 上限を超えても発行されなければ、下記の切り戻しを行う。この時点で Cloud SQL への書き込みは無く、データの損失はない。
 - 待機中は `gcloud beta run domain-mappings describe --domain cms.aramakisai.com --region asia-northeast1` の `CertificateProvisioned` を確認する。`CertificatePending` が続くときは `/.well-known/acme-challenge/` が Access や HTTPS 転送に遮られていないことを確認する。
 - マネージド証明書は更新される。更新時期に発行状態を再確認し、確認日をここに記録する。
+
+### 応答時間の記録
+
+切替直後(2026-12-21)に、国内の手元の回線から Cloudflare 経由で `cms.aramakisai.com` を各 10 回測った。すべて 200。インスタンスが起動済みの状態の値で、0 からの起動時間は測っていない。
+
+| 対象 | 中央値 | 最大 |
+|---|---|---|
+| `/api/health`(キャッシュなし) | 0.20 秒 | 0.31 秒 |
+| 公開 JSON(キャッシュミス) | 0.39 秒 | 0.51 秒 |
+| 公開 JSON(キャッシュヒット) | 0.06 秒 | 0.19 秒 |
+| メディア(キャッシュミス) | 0.61 秒 | 0.64 秒 |
+| メディア(キャッシュヒット) | 0.09 秒 | 0.10 秒 |
+| 管理画面のログインページ | 0.32 秒 | 0.55 秒 |
+
+ロードバランサへの切替が必要な遅さは無いため、ドメインマッピングのまま使う。
 
 ### 切り戻しの判断基準
 

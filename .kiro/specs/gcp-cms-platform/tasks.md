@@ -233,6 +233,7 @@
   - 失敗時も `payload_refresh` を空にする手順を `if: always()` で必ず実行する。ログにデータ・値を出さない
   - 完了状態: 承認後の実行でステージングが本番の複製になり、`users` のマスク対象列にマスク前の値が残っていないことを SQL で確認でき、実行後の `payload_refresh` が空である
   - 状態(2026-12-20): ワークフローとマスク SQL は実装済み。マスク SQL は PostgreSQL 16 に Payload の全 migration を適用した `users` で、期待列との一致・マスク後に元の値が残らないこと・未知の列での中止を実測した。承認後の実行による確認は、本番の `payload` にデータが入った後(6.x)に行う
+  - 状態(2026-12-21): main でワークフローを起動し、Environment の承認待ち。`cms-staging-refresh` も `payload` の `public` スキーマの USAGE を持たない(4.16 と同じ原因)ため、直してから承認する
   - _Requirements: 12.6, 12.7, 12.8_
 
 - [ ] 4.16 (P) DB の定期エクスポートのワークフローを作る
@@ -241,6 +242,7 @@
   - どの段階で失敗してもジョブを失敗させる。ログにデータ・値を出さない
   - 完了状態: 実行でエクスポートが R2 に保管され、そのエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner` で復元できる
   - 状態(2026-12-20): schedule・workflow_dispatch の実行でエクスポートが R2 に保管されることと、最新のエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner --exit-on-error` で復元できる(終了コード 0)ことを実測した。このエクスポートは本番の `payload` が空の時点のもので表を含まない。表を含むエクスポートの復元確認は、本番の `payload` にデータが入った後(6.x)に行う
+  - 状態(2026-12-21): 本番の `payload` にデータが入った状態で実行すると、`pg_dump` が `permission denied for schema public` で失敗した。`payload` を空にする手順で作り直した `public` スキーマには、`cms-db-export` と `cms-staging-refresh` の USAGE が無い。migrate ジョブの GRANT は、この 2 つのロールに表とシーケンスの SELECT だけを付け、スキーマの USAGE を付けない(aramakisai-web の `cms/src/db/grants.ts`)。直るまで定期エクスポートは失敗し、表を含むエクスポートの復元は未確認
   - _Boundary: DbExportWorkflow_
   - _Requirements: 4.3, 4.4, 4.5, 5.9_
 
@@ -277,21 +279,24 @@
   - P4 のリハーサルが成功していることを確認する
   - V-3 の発行時間と 5.3 の所要時間から停止時間帯を見積もり、事前に告知する
   - 完了状態: リハーサルの結果と告知した停止時間帯が記録され、切替日が 2027 年度の年度切替より前かつ 2027-03-31 以前である
+  - 状態(2026-12-21): リハーサルの成功(5.3)を確認し、切替日は 2026-12-21 で期限内。停止時間の事前の告知はしていないため、完了状態を満たさない
   - _Requirements: 9.6_
 
-- [ ] 6.2 DB とメディアを移行する
+- [x] 6.2 DB とメディアを移行する
   - GitOps のコミットで `cms`・`cms-worker` を replicas 0 にして書き込みを止める
   - CNPG の `payload` を `pg_dump --format=custom` で取得し、`payload` へ `pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --role=<cms-prod-migrator の DB ユーザー>` で復元して全テーブルの行数を比較する
   - メディアを同期し、本番の migrate ジョブを実行してから `cms-prod` をデプロイする
   - 復元・確認が失敗したら、DNS は Tunnel のまま `cms`・`cms-worker` の replicas を戻すコミットで旧 CMS を再開する
   - 移行の成功後、ステージング更新(4.15)を実行し、4.9・4.12 の PR をマージする
   - 完了状態: 行数とメディアの数・サイズが移行元と一致し、`cms-prod` が新 DB で稼働している(または切り戻しで旧 CMS が再開している)
+  - 結果(2026-12-21): `cms`・`cms-worker` の停止を確認してからダンプを取り、復元(12 秒)後の行数は全テーブルで一致した。メディアの同期(約 90 秒)後のオブジェクト数とサイズの合計も一致した。migrate ジョブ(約 40 秒)が成功し、`cms-prod` を `commit-sha` ラベル付きでデプロイした。停止はマージから約 5 分後で、ArgoCD の検知と PreSync の migrate ジョブの時間を含む。ステージング更新は 4.15 で行う。aramakisai-web のデプロイジョブと参照先変更の PR は未マージ
   - _Requirements: 7.2, 7.3, 9.1, 9.2, 9.3, 9.4, 9.5_
 
-- [ ] 6.3 `cms.aramakisai.com` をドメインマッピングへ切り替える
+- [x] 6.3 `cms.aramakisai.com` をドメインマッピングへ切り替える
   - `cms` のドメインマッピングを作り、DNS レコードを Tunnel から `ghs.googlehosted.com` へ proxied のまま変え、同じ apply で HTTP→HTTPS の Single Redirect の除外に `cms` を加える
   - マネージド証明書の発行を待ち、Runbook の待機上限を超えたら DNS を Tunnel に戻し、replicas を戻すコミットで旧 CMS を再開する
   - 完了状態: `https://cms.aramakisai.com` が Cloudflare 経由で `cms-prod` から応答している
+  - 結果(2026-12-21): DNS の切替から約 7 分で証明書が発行された。発行後も約 4 分間は配信に反映されず 525 が続き、その後 `/api/health` が 200 を返した。CMS の停止時間は、旧 CMS の停止から数えて約 18 分だった
   - _Requirements: 6.1, 6.2_
 
 - [ ] 6.4 切替後の動作を確認する
@@ -299,14 +304,17 @@
   - `/api/media/` の未ログイン要求のキャッシュヒット、公開 JSON の 60 秒キャッシュ、ログイン POST の rate limit、`payload-token` 付き要求のキャッシュ回避を確認する
   - aramakisai-web の main へのマージで infra への PR なしに本番へデプロイされ、稼働中のコミットを確認できることを確かめる
   - 完了状態: 上記の確認結果が記録され、主要画面が移行前と同じく使える
+  - 状態(2026-12-21): 次を確認した。移行前からある media の本文のハッシュが新旧で一致。非公開のファイルは、未ログインでは `serve` が 404、`file` が 403。未ログインの `/api/media/` は 2 回目の要求でキャッシュヒット。公開 JSON はヒットし、65 秒後に期限切れ。ログイン POST は 10 秒間に 5 回を超えると 429。`payload-token` 付き(ダミー値)の要求はキャッシュを使わない。ログインページと公式サイトの主要ページは 200
+  - 未確認: Google ログインの完了とログイン後の操作(更新・アップロード・サイネージ通知)、aramakisai-web の main へのマージによる自動デプロイ
   - _Requirements: 6.6, 6.7, 7.5, 7.6, 10.7, 10.9_
 
 - [ ] 7. P6: 応答時間を実測し、旧経路を外す
 
-- [ ] 7.1 応答時間を実測して記録する
+- [x] 7.1 応答時間を実測して記録する
   - 切替後の `cms.aramakisai.com` の応答時間を実測し、Runbook に記録する
   - 問題があれば、サーバーレス NEG → バックエンドサービス → URL マップ → HTTPS プロキシ(Google マネージド証明書)→ グローバル転送ルールの LB へ切り替え、ドメインマッピングを削除して `ingress` を `internal-and-cloud-load-balancing` にする
   - 完了状態: 実測結果が記録され、問題があった場合は LB 経由で応答している
+  - 結果(2026-12-21): 実測値を Runbook の「応答時間の記録」に書いた。LB への切替が必要な遅さは無く、ドメインマッピングのまま使う
   - _Requirements: 6.8, 6.9_
 
 - [ ] 7.2 Tunnel の `cms` ingress と K3s 上の CMS マニフェストを削除する
