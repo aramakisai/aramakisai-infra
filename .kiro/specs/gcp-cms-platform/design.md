@@ -862,7 +862,7 @@ interface CmsStagingGuardEnv {
 | P3 | HttpsRedirect(V-0)、ステージング(cms-dev、DB bootstrap、PR デプロイ、更新、frontend の参照先)、V-1〜V-5 | 各検証の判定基準 | ステージングのみで本番に影響なし |
 | P4 | 移行のリハーサル: CNPG のダンプを未使用の本番 DB `payload` へ復元し、行数比較・migrate ジョブ・メディアの同期を P5 と同じ手順で行う。終わったら `payload` を空にする | 手順と所要時間の記録 | `payload` を空にする |
 | P5 | 本番切替(DbMigration) | 行数一致・メディア検証・主要画面の確認 | DbMigration の切り戻し |
-| P6 | 応答時間の実測と記録(6.8)、Tunnel の `cms` ingress と `gitops/manifests/prod/cms*` の削除 | 記録 | 問題があれば LB へ(6.9) |
+| P6 | 応答時間の実測と記録(6.8)、Tunnel の `cms` ingress と、K3s 上の CMS のアプリ・ジョブ・アプリ用シークレットの削除。同じ Application が持つ CNPG `directus-db` とそのバックアップ・認証情報は残し、S-6 が撤去する | 記録 | 問題があれば LB へ(6.9) |
 
 - P4 のマスク前データは本番 DB にしか入れない(ステージングには入れない)。
 - P5 の前に他 spec の完了は待たない。切替時点の SMTP は既存の docker-mailserver の値を引き継ぐ。
