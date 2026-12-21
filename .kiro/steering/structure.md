@@ -150,7 +150,7 @@ spec:
 ## ArgoCD Sync Wave パターン
 
 - `sync-wave: "-1"` → ESO・ClusterSecretStore・CloudNativePG Operator・cert-manager・nginx-ingress (前提基盤)
-- `sync-wave: "0"` (デフォルト) → 各種アプリ (Authentik, Directus, mailserver, Roundcube, cloudflared等)
+- `sync-wave: "0"` (デフォルト) → 各種アプリ (Authentik, mailserver, Roundcube, cloudflared等)
 
 **DBリソースについて**: CloudNativePG Operator 自体は Helm (`cloudnativepg.yaml`) で管理。DB Cluster 定義は各アプリの `manifests/prod/<service>/db-cluster.yaml` に配置。
 

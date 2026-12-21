@@ -90,10 +90,8 @@ spec:
         compression: gzip
     retentionPolicy: "3d"
 
-  # Payload CMS 用のロール。CNPG 1.23.3 には Database CRD が無いため、
-  # データベース自体の作成は cms の PreSync Job (cms-db-init) が psql で行う。
-  # payload は payload DB の owner でマイグレーションを実行するロール、
-  # payload_app は web / worker が実行時に使う DML だけのロール (権限は cms-db-grant Job が付与する)。
+  # 旧 K3s 版 Payload CMS 用のロール。CMS は Cloud Run へ移行済みで、このクラスタは
+  # 旧データの保全のために残している。managed.roles から外すと CNPG がロールを削除するため残す。
   # directus ロールと directus データベースには触れない。
   managed:
     roles:

@@ -79,13 +79,10 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 - **Swap設定**: 全ノード共通で 4GB swap を Ansible（swap ロール）で作成。kubelet `fail-swap-on=false` を設定（ホスト側プロセスの OOM 安全弁）。Pod cgroup には swap を割り当てない「NoSwap」挙動を維持し、K8s 資源モデルの予測可能性を保つ。
 - **障害復旧**: dr-trigger が障害を通知し、人が dr-recovery を起動・承認して復旧する (単一ノード構成のみ自動化)。詳細は [dr.md](dr.md) 参照。
 
-### CMS のデータベース接続
-- CMS (Payload) の接続先は `directus-db-rw` (primary) のみ。CNPG `directus-db` は 1 インスタンスで、読み取りレプリカ (`directus-db-ro`・`DATABASE_REPLICA_URL`) は使わない
-
-### CMS のジョブ実行 (cms-worker)
-- Payload のジョブ(招待メール送信等)の取得には排他がなく、autoRun が全レプリカで発火すると同じジョブが重複実行される。このため実行は専用 Deployment `cms-worker` (replicas 1、`Recreate`、Service・PDB なし) に限る
-- `cms` Deployment は env `CMS_JOBS_AUTORUN=false` で autoRun を止める。`cms-worker` は同じイメージ・同じ `cms-secrets` で、この env を持たない(= 有効)。CMS 側は `'false'` のときだけ止める実装のため、env 未対応の旧イメージでは従来どおり全レプリカで動く
-- Pod ラベルは `app: cms-worker`。`cms` の Service・PDB・topologySpread は `app: cms` で選ぶため worker を含まない
+### 旧 CMS の DB (K3s)
+- 本番 CMS (Payload) は Cloud Run の `cms-prod` で動く。K3s には CMS 本体 (Deployment・Service・Job) を置かない
+- CNPG `directus-db` (`gitops/manifests/prod/cms/`) は旧データの保全のために残す。ScheduledBackup `directus-db-daily`・監視・NetworkPolicy も継続する。ロール `payload`・`payload_app` は `managed.roles` で管理し、認証情報の Secret は Application `cms-secrets` の ExternalSecret (`cms-db-credentials`・`cms-app-db-credentials`) が用意する
+- Application `cms` は prune と finalizer が有効。削除や path の変更で Cluster が消えて旧 DB を復元できなくなるため、DB を廃止するときは専用の手順で行う
 
 ### kube-apiserver の認証と RBAC (kube-access)
 - **認証方式**: 共有 kubeconfig は使わず、kube-apiserver が 2 種類の資格情報を直接検証する。
@@ -107,9 +104,9 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 
 - 名前 `aramakisai-cms-cache-purge`。所有者は委員会の共有アカウント上のユーザー。権限は Zone > Cache Purge > Purge、対象 zone は aramakisai.com のみ。
 - 用途: CMS が非公開化・削除した画像のエッジキャッシュを purge する。
-- 値は Infisical prod の `CLOUDFLARE_PURGE_TOKEN`。`cms-secrets` の ExternalSecret 経由で cms に env として渡る。
+- 値は GCP Secret Manager の `prod_CLOUDFLARE_PURGE_TOKEN`。`cms-prod` が env として読む。
 - Terraform では発行しない。普段の `terraform apply` 用トークンにトークン発行権限 (User > API Tokens > Edit) を持たせると、漏えい時の被害がアカウント全体に及ぶため、ダッシュボードで手動発行する。
-- ローテーション: ダッシュボードで再発行 → Infisical の `CLOUDFLARE_PURGE_TOKEN` を更新 → ESO の更新を待つ。Reloader が cms を再起動する。
+- ローテーション: ダッシュボードで再発行 → Secret Manager に新しい版を追加 → `cms-prod` を再デプロイする。
 
 ### CMS の R2 S3 互換キーとエクスポートの保持期間 (Terraform 外)
 
@@ -284,8 +281,8 @@ ssh root@prod-node-1 "systemctl status os-update-notify.timer; cat /var/run/rebo
   - **Alloy**: `LOKI_URL`, `LOKI_USERNAME`, `LOKI_PASSWORD`, `PROMETHEUS_REMOTE_WRITE_URL`, `PROMETHEUS_USERNAME`, `PROMETHEUS_PASSWORD`
   - **Roundcube**: `MAIL_OAUTH2_CLIENT_SECRET`（Authentik時代）, `MAIL_OAUTH2_CLIENT_SECRET_ZITADEL`, `ROUNDCUBE_OIDC_CLIENT_ID`（Zitadel OIDC App）, `ROUNDCUBE_DES_KEY`
   - **CMS (Zitadel OIDC)**: `CMS_PROD_OIDC_CLIENT_ID`, `CMS_PROD_OIDC_CLIENT_SECRET`
-  - **CMS (エッジキャッシュ purge)**: `CLOUDFLARE_PURGE_TOKEN`（手動発行。詳細は「CMS の purge 用 Cloudflare API トークン」）。zone ID は既存の `TF_VAR_cloudflare_zone_id` を `cms-secrets` の ExternalSecret が `CLOUDFLARE_ZONE_ID` として再利用する
-  - **CMS (サイネージ通知)**: `SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`, `SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET`（`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.signage_notify` の出力を apply 後に手動登録。`cms-secrets` の ExternalSecret 経由で cms に渡る。通知先 URL は非秘匿のため cms Deployment の env `SIGNAGE_NOTIFY_URL`）
+  - **CMS (エッジキャッシュ purge)**: `CLOUDFLARE_PURGE_TOKEN`（手動発行。詳細は「CMS の purge 用 Cloudflare API トークン」）。zone ID は Terraform の入力 (`cloudflare_zone_id`) を `cms-prod` の env `CLOUDFLARE_ZONE_ID` に渡す
+  - **CMS (サイネージ通知)**: `SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`, `SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET`（`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.signage_notify` の出力を apply 後に手動登録。通知先 URL は非秘匿のため `cms-prod` の env `SIGNAGE_NOTIFY_URL`）
   - **Presence Tracker**: `TF_VAR_authentik_room_presence_client_secret` (TF/ESO共用), `PRESENCE_AUTH_SECRET`, `PRESENCE_AUTHENTIK_API_TOKEN`, `PRESENCE_RESET_SECRET`, `PRESENCE_DISCORD_BOT_TOKEN`
   - **Vaultwarden**: `VAULTWARDEN_ADMIN_TOKEN`, `VAULTWARDEN_DB_PASSWORD`, `VAULTWARDEN_ORG_CREATION_USERS`, `VAULTWARDEN_OIDC_CLIENT_ID`, `VAULTWARDEN_OIDC_CLIENT_SECRET`, `VAULTWARDEN_RESTIC_REPOSITORY`, `VAULTWARDEN_RESTIC_PASSWORD`（SMTP は専用キーを持たず、Authentik の `NOREPLY_SMTP_PASSWORD` を再利用）
   - **Directus SSO**: `DIRECTUS_PROD_OIDC_CLIENT_SECRET`（prod 用 Authentik OIDC Client Secret）, `DIRECTUS_STG_OIDC_CLIENT_SECRET`（stg 用）。`DIRECTUS_PROD_OIDC_CLIENT_ID` / `DIRECTUS_STG_OIDC_CLIENT_ID` は `"directus-prod"` / `"directus-stg"` 固定でコードに直書き（変数なし）。
@@ -295,7 +292,7 @@ ssh root@prod-node-1 "systemctl status os-update-notify.timer; cat /var/run/rebo
   - **Zitadel**: `ZITADEL_MASTERKEY`, `ZITADEL_DB_PASSWORD`, `ZITADEL_LOGIN_SESSION_COOKIE_SECRET`（login v2 UIのセッションCookie署名鍵。32文字以上必須で、`openssl rand -base64 32`で生成する。ExternalSecret経由で`ZITADEL_SESSION_COOKIE_SECRET`としてloginコンテナへ渡す。未設定・32文字未満だとloginがreadyにならない）, `ZITADEL_LOGIN_CLIENT_PAT`（login v2 UIコンテナがZitadel APIを呼ぶためのmachine user `login-client`(IAM_LOGIN_CLIENT)のPAT。`ansible/playbooks/zitadel-login-client-pat.yml`が現行値の有効性を確認し、無効/未登録時のみ発行・登録する。FirstInstanceのPATファイル書き出しはインスタンス初期化時の一度きりのため、Pod再作成で失われないようInfisical→ExternalSecret経由で渡す）, `TF_VAR_zitadel_token`（project/role/application/action等のZitadelリソース管理はTerraform providerからAnsible(`ansible/roles/zitadel-bootstrap`のresourcesタスク)へ移行済み。このキーは元々Terraform provider用PATだったが、同一のPAT(machine user: `terraform-provider`, role: `IAM_OWNER`)をAnsible実行時にも`infisical run --env=prod`経由でそのまま再利用する）。RPアプリ側(CMS/Vaultwarden/Roundcube)のOIDC Client Secret・`DOVECOT_ZITADEL_AUTH_PAT`・`ZITADEL_INVITE_RECOVERY_SA_PAT`は、Ansible role初回実行時に新規発行されローカルファイルへ一時保存される値を手動登録する(想定キー名は`ansible/roles/zitadel-bootstrap/vars/resources.yml`の`infisical_hint`参照)。`ARGOCD_OIDC_CLIENT_ID_ZITADEL` / `ARGOCD_OIDC_CLIENT_SECRET_ZITADEL`(ArgoCD SSO用Zitadel OIDC App `argocd`。`ansible/playbooks/zitadel-oidc-apps.yml`がアプリ作成時に自動登録する。旧`ARGOCD_OIDC_CLIENT_SECRET`はauthentik時代の値として残す)
 
   - **ノード増減の検証 (staging の `/scaletest` フォルダ。prod には置かない)**: `SCALETEST_HCLOUD_TOKEN`（検証専用 Hetzner プロジェクトの Read & Write トークン）, `SCALETEST_TS_CLIENT_ID`, `SCALETEST_TS_CLIENT_SECRET`（検証専用 Tailscale OAuth クライアント。`tag:scaletest` 限定）, `SCALETEST_TAILNET`, `K3S_TOKEN`（検証クラスタ専用のランダム値。prod の同名キーとは別）
-  - **運用ダッシュボード (ops-dashboard)**: portal 用 `OPS_PORTAL_OIDC_CLIENT_ID`, `OPS_PORTAL_OIDC_CLIENT_SECRET`（`zitadel-bootstrap` が自動登録）, `OPS_PORTAL_COOKIE_SECRET`（32 バイトのランダム値）, `PORTAL_NOTION_URL`, `PORTAL_GOOGLE_DRIVE_URL`, `PORTAL_DISCORD_URL`（内部向けリンクの URL。空ならそのリンクだけ非表示）。collector 用 `OPS_ZITADEL_READER_PAT`, `OPS_FALCO_WEBHOOK_TOKEN`（Falcosidekick から collector への webhook 認証。falcosidekick 側の ExternalSecret も同キーを参照）, `OPS_HCLOUD_READ_TOKEN`, `OPS_CLOUDFLARE_READ_TOKEN`, `OPS_GITHUB_APP_ID`, `OPS_GITHUB_APP_INSTALLATION_ID`, `OPS_GITHUB_APP_PRIVATE_KEY`, `OPS_TFC_TOKEN`, `OPS_NETDATA_API_TOKEN`, `OPS_TAILSCALE_OAUTH_CLIENT_ID`, `OPS_TAILSCALE_OAUTH_CLIENT_SECRET`, `OPS_UPTIMEROBOT_READONLY_KEY`, `OPS_HEALTHCHECKS_READONLY_KEY`。当日監視用 `DISCORD_FESTIVAL_WEBHOOK_URL`（当日専用の通知先。他の送信元と共用しない）, `HEALTHCHECKS_FESTIVAL_MONITOR_PING_URL`（`terraform output healthchecksio_festival_monitor_ping_url` を登録）, `SIGNAGE_QUAKE_STATUS_TOKEN`（地震リレー `/status` の読み取り。web 側リレーの secrets-file と共用。`openssl rand -hex 32`）, `OPS_PARKING_HEALTH_TOKEN`（駐車場の判定状態の読み取り。`collector-secrets` と `cms-secrets` で共用。`openssl rand -hex 32`）, `OPS_SIGNAGE_ACCESS_CLIENT_ID`, `OPS_SIGNAGE_ACCESS_CLIENT_SECRET`（collector 用 Access サービストークン。`terraform output` で取り出して登録）、`OPS_FESTIVAL_PRIVATE_THRESHOLDS`（公開しない閾値を JSON のオブジェクトで 1 つにまとめた値）。mailserver の mail-agent 用 `OPS_MAIL_AGENT_TOKEN`（collector と共有）。Hetzner Object Storage の利用量取得には既存の `HETZNER_OS_ACCESS_KEY_ID` / `HETZNER_OS_SECRET_ACCESS_KEY` を、Cloudflare・Netdata の利用量取得には既存の `TF_VAR_cloudflare_account_id` / `TF_VAR_netdata_space_id` を再利用する
+  - **運用ダッシュボード (ops-dashboard)**: portal 用 `OPS_PORTAL_OIDC_CLIENT_ID`, `OPS_PORTAL_OIDC_CLIENT_SECRET`（`zitadel-bootstrap` が自動登録）, `OPS_PORTAL_COOKIE_SECRET`（32 バイトのランダム値）, `PORTAL_NOTION_URL`, `PORTAL_GOOGLE_DRIVE_URL`, `PORTAL_DISCORD_URL`（内部向けリンクの URL。空ならそのリンクだけ非表示）。collector 用 `OPS_ZITADEL_READER_PAT`, `OPS_FALCO_WEBHOOK_TOKEN`（Falcosidekick から collector への webhook 認証。falcosidekick 側の ExternalSecret も同キーを参照）, `OPS_HCLOUD_READ_TOKEN`, `OPS_CLOUDFLARE_READ_TOKEN`, `OPS_GITHUB_APP_ID`, `OPS_GITHUB_APP_INSTALLATION_ID`, `OPS_GITHUB_APP_PRIVATE_KEY`, `OPS_TFC_TOKEN`, `OPS_NETDATA_API_TOKEN`, `OPS_TAILSCALE_OAUTH_CLIENT_ID`, `OPS_TAILSCALE_OAUTH_CLIENT_SECRET`, `OPS_UPTIMEROBOT_READONLY_KEY`, `OPS_HEALTHCHECKS_READONLY_KEY`。当日監視用 `DISCORD_FESTIVAL_WEBHOOK_URL`（当日専用の通知先。他の送信元と共用しない）, `HEALTHCHECKS_FESTIVAL_MONITOR_PING_URL`（`terraform output healthchecksio_festival_monitor_ping_url` を登録）, `SIGNAGE_QUAKE_STATUS_TOKEN`（地震リレー `/status` の読み取り。web 側リレーの secrets-file と共用。`openssl rand -hex 32`）, `OPS_PARKING_HEALTH_TOKEN`（駐車場の判定状態の読み取り。`collector-secrets` に渡す。`openssl rand -hex 32`）, `OPS_SIGNAGE_ACCESS_CLIENT_ID`, `OPS_SIGNAGE_ACCESS_CLIENT_SECRET`（collector 用 Access サービストークン。`terraform output` で取り出して登録）、`OPS_FESTIVAL_PRIVATE_THRESHOLDS`（公開しない閾値を JSON のオブジェクトで 1 つにまとめた値）。mailserver の mail-agent 用 `OPS_MAIL_AGENT_TOKEN`（collector と共有）。Hetzner Object Storage の利用量取得には既存の `HETZNER_OS_ACCESS_KEY_ID` / `HETZNER_OS_SECRET_ACCESS_KEY` を、Cloudflare・Netdata の利用量取得には既存の `TF_VAR_cloudflare_account_id` / `TF_VAR_netdata_space_id` を再利用する
 
 #### 手動発行する資格情報 (ops-dashboard)
 Terraform・Ansible で発行できないため、各サービスの管理画面で発行し infisical CLI で prod のルートパスに登録した。値を端末出力・リポジトリ・会話ログに残さない。ローテーションは同じ方法で再発行して同じキーを上書きする。
