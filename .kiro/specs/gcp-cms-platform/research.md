@@ -51,7 +51,7 @@
 | ストレージ | `s3Storage` が `media` と `parking_snapshots` を同じバケット・prefix(`payload-uploads`)配下に置く。endpoint・region・キーは env | R2 は env の差し替え。`parking_snapshots` の撤去は web 側 discontinued-features-removal |
 | メディア配信 | `media.ts` の `/serve/:id/:size` が `canReadMediaFile` で絞り込み、`/api/media/file/...` へ 302。未ログインは `public, max-age=60` | CMS 経由の配信とアクセス制御は R2 でも変わらない(7.4・7.6) |
 | 認証 | Zitadel OIDC(env 名は `AUTHENTIK_*`)。`users.ts` はローカル認証を「実行委員の緊急用」とし、`authentik_sub` で突合 | 11.1 で緊急用を廃止。ログインの置き換えは S-2 |
-| メール | `SMTP_HOST`(クラスタ内 Service)へ 587 | Cloud Run からは届かない。S-3 の切替が前提 |
+| メール | `SMTP_HOST`(クラスタ内 Service)へ 587 | クラスタ内 Service には Cloud Run から届かないため、公開ホスト名 `mail.aramakisai.com` の 587 を使う。SMTP リレーへの切替は S-3 が後から行う |
 | ジョブ | `jobs.autoRun` は `CMS_JOBS_AUTORUN=false` で止め、`cms-worker` だけが実行。`judgeParkingSnapshot`(`GEMINI_API_KEY`)・`checkParkingCameras`(`PARKING_CAMERA_DISCORD_WEBHOOK_URL`)は駐車場のジョブ | min 0 の Cloud Run では autoRun が成立しない。S-4 が前提。駐車場用の env は持ち込まない |
 | 持ち込まない env | `SIGNAGE_QUAKE_URL`・`SIGNAGE_QUAKE_TOKEN`(緊急地震速報)、`OPS_PARKING_HEALTH_TOKEN`・`GEMINI_API_KEY`・`PARKING_CAMERA_DISCORD_WEBHOOK_URL`(駐車場) | `SIGNAGE_NOTIFY_*` は一般のサイネージ通知(pin・snapshot)なので持ち込む |
 | イメージ | `cms/Dockerfile` の `runner`(PORT 3000)と `migrator` ステージ。GHCR の両パッケージは public | |
