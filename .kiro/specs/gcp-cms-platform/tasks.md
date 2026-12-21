@@ -116,7 +116,7 @@
   - 完了状態: `infisical run` を使わずに `terraform plan` が通り、差分が出ない
   - _Requirements: 5.6, 5.9_
 
-- [ ] 4. P3: HTTPS 転送とステージングを整え、V-0〜V-6 を実施する
+- [x] 4. P3: HTTPS 転送とステージングを整え、V-0〜V-6 を実施する
 
 - [x] 4.1 HTTP→HTTPS の Single Redirect と Always Use HTTPS のオフを定義し、V-0 を実施する
   - phase `http_request_dynamic_redirect` に 1 ルール: 条件 `not ssl and not (http.host in {"cms.aramakisai.com" "cms-dev.aramakisai.com"})`、転送先 `concat("https://", http.host, http.request.uri.path)`、`preserve_query_string = true`、301
@@ -188,14 +188,14 @@
   - 結果(2026-12-21): ステージング更新の後に PR の CI を再実行し、コンテンツが無いために失敗していたステージング向け e2e がすべて通った。dev へマージし、dev の Worker のデプロイも成功した。実ブラウザで Access を通って dev を開き、トピック・企画一覧・地図・タイムテーブルにステージング CMS のデータと画像が出ること、ページに本番 CMS の URL が無いことを確認した
   - _Requirements: 12.5, 12.13, 12.14_
 
-- [ ] 4.10 V-2 を実施し、ステージングの Access 保護とメディア表示の方式を確定する
+- [x] 4.10 V-2 を実施し、ステージングの Access 保護とメディア表示の方式を確定する
   - V-2 判定基準: Chrome・Safari・Firefox の実ブラウザで、プレビュー(workers.dev)・dev のページの CMS 画像が表示される(Access ログイン済み、cms-dev へ直接アクセスしていない、の両方の状態)。サービストークンの要求に `Cf-Access-Jwt-Assertion` が付き JWT 検証を通る
   - V-2 分岐: 表示できれば `<img>` で直接読む。どれかで表示できなければ FrontendStagingAccess の中継方式。ヘッダが付かなければ、サービストークンの要求を JWT 検証の対象から外す方式は 12.12 に反するため、停止してユーザーに報告する
   - Cloudflare を経由しない要求が cms-dev で 403 になることを実測する
   - 完了状態: V-2 の結果と採った方式が記録され、Access 未通過・Cloudflare を経由しない要求がステージング CMS に届かず、プレビュー・dev がステージング CMS を参照している
   - 結果(2026-12-21): プレビューの Chrome では、cms-dev へアクセス済みでも CMS の画像が表示されなかった(画像要求が Access のログインへ 302 される)。V-2 分岐に従い、FrontendStagingAccess の中継方式を採る。dev の Chrome では表示された。Firefox・Safari と、cms-dev へ未アクセスの状態は測っていない(分岐の判定には影響しない)
   - 結果(2026-12-21): Cloudflare を経由しない要求は、`/api/health` を除き cms-dev で 403 になった。JWT 検証が有効な cms-dev から、サービストークン付きの取得が CI で成功しており、ヘッダが付き検証を通ることを確認した
-  - 残り: 中継方式の実装(aramakisai-web)と、実装後のプレビュー・dev での画像表示の確認
+  - 結果(2026-12-21): 中継方式(`/cms-media/<id>/<size>`)を aramakisai-web の dev に入れた。Chrome のプレビューと dev で、お知らせ一覧の CMS 画像がすべて表示され、ブラウザから cms-dev への直接の要求は無い。本番のビルドでは中継を使わず、このパスは 404 を返す。画像がページと同じオリジンから届き、cms-dev の Cookie に依存しなくなったため、Firefox・Safari の実機では測っていない
   - _Depends: 4.9_
   - _Requirements: 12.5, 12.12, 12.13, 12.14_
 
@@ -252,7 +252,7 @@
   - _Boundary: DbExportWorkflow_
   - _Requirements: 4.3, 4.4, 4.5, 5.9_
 
-- [ ] 5. P4: 本番の実行設定を作り、移行をリハーサルする
+- [x] 5. P4: 本番の実行設定を作り、移行をリハーサルする
 
 - [x] 5.1 本番の Cloud Run サービスと migrate ジョブを定義する
   - `cms-prod`: SA `cms-prod-runtime`、min 0 / max は 4.5 で確定した値(サービス単位)、ほかの設定は 4.7 と同じ値
