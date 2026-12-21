@@ -89,10 +89,10 @@ resource "cloudflare_record" "api" {
 resource "cloudflare_record" "cms" {
   zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "cms"
-  value   = local.tunnel_cname
+  value   = "ghs.googlehosted.com"
   type    = "CNAME"
   proxied = true
-  comment = "Payload CMS (Cloudflare Tunnel)"
+  comment = "Payload CMS (Cloud Run ドメインマッピング)"
 }
 
 # ============================================================
