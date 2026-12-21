@@ -53,7 +53,7 @@ admin は `/admin/festival` で、開催日当日の各機能・容量・基盤�
 
 ### 駐車場の有効化
 
-既定は `[festival.parking] enabled = false` (問い合わせず、項目を作らない)。web 側の `/api/ops/parking-health` が本番に入り、Infisical の `OPS_PARKING_HEALTH_TOKEN` が `collector-secrets` と `cms-secrets` の両方に渡っていることを確認してから `true` にして PR を出す。
+既定は `[festival.parking] enabled = false` (問い合わせず、項目を作らない)。web 側の `/api/ops/parking-health` が本番に入り、Infisical の `OPS_PARKING_HEALTH_TOKEN` が `collector-secrets` に渡っていることを確認してから `true` にして PR を出す。
 
 ### 生存確認 (Healthchecks.io)
 
