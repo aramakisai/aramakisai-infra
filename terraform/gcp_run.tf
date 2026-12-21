@@ -461,3 +461,19 @@ resource "google_cloud_run_domain_mapping" "cms_dev" {
 
   depends_on = [google_site_verification_web_resource.aramakisai_com]
 }
+
+resource "google_cloud_run_domain_mapping" "cms_prod" {
+  project  = google_project.cms.project_id
+  location = var.gcp_region
+  name     = "cms.aramakisai.com"
+
+  metadata {
+    namespace = google_project.cms.project_id
+  }
+
+  spec {
+    route_name = google_cloud_run_v2_service.cms_prod.name
+  }
+
+  depends_on = [google_site_verification_web_resource.aramakisai_com]
+}
