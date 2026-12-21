@@ -37,7 +37,7 @@
 ### Out of Boundary
 - `parking_snapshots` と緊急地震速報の撤去(aramakisai-web の discontinued-features-removal)
 - Google ログイン(S-2)。本 spec は S-2 が使う env とシークレットの器を Secret Manager に用意するだけ
-- SMTP リレーへの切替(S-3)。切替時点の `cms-prod` は既存の docker-mailserver(`SMTP_HOST=mail.aramakisai.com`、587、STARTTLS)を引き継ぐ
+- SMTP リレーへの切替(S-3)。切替時点の `cms-prod` は既存の docker-mailserver(`SMTP_HOST=mail.aramakisai.com`、587、STARTTLS)の設定を引き継ぐ。招待メールはジョブ(`sendInvitation`)が送るため、S-4 が入るまで送信されずキューに残る
 - cms-worker のジョブの実行と Cloud Scheduler(S-4)。本 spec の CMS は `CMS_JOBS_AUTORUN=false` で動く
 - 監視・アラート・uptime check(S-5)
 - Tunnel 自体・K3s 上の ESO・Ansible・旧基盤の CI の撤去と、`api.aramakisai.com` の付け替え(S-6)
@@ -537,7 +537,7 @@ flowchart TB
 
 - Infisical のキー名から ID を決めるときの例外: `STAMP_SIGNING_SECRET` は prod と staging で値が異なるため、prod を `ci_STAMP_SIGNING_SECRET`、staging を `ci_STAMP_SIGNING_SECRET_STAGING` にする。
 - 本番 CMS が今使っているログインの値(`CMS_PROD_OIDC_CLIENT_ID`・`CMS_PROD_OIDC_CLIENT_SECRET`、CMS の env 名は `AUTHENTIK_CLIENT_ID`・`AUTHENTIK_CLIENT_SECRET`)は、`prod_CMS_PROD_OIDC_CLIENT_ID`・`prod_CMS_PROD_OIDC_CLIENT_SECRET` へそのまま引き継ぎ、`cms-prod-runtime` が読む。
-- ステージング CMS には purge・サイネージ通知・SMTP の値を渡さない。CMS は未設定のとき purge と通知を行わず警告をログに出し、招待メールは送信失敗として扱う。
+- ステージング CMS には purge・サイネージ通知・SMTP の値を渡さない。CMS は未設定のとき purge と通知を行わず警告をログに出す。招待メールはジョブ(`sendInvitation`)が送るため、ジョブを実行しない間はキューに残り、実行すると送信失敗になる。
 - Terraform が生成する値(`cms-dev` のプレビュー用 Access サービストークン等)は `google_secret_manager_secret_version` の `secret_data_wo` で書く(5.7)。値は生成元リソースの state には残る(現行と同じ)。
 - Cloud Run への受け渡しは secret env の version `latest`。env はインスタンス起動時に解決されるため、更新後に起動するインスタンスと次のデプロイ以降が新しい値を使う(5.11)。公式はバージョン固定を推奨しているが、固定するとローテーションのたびに Terraform の変更が要るため `latest` を選ぶ。
 
@@ -866,7 +866,7 @@ interface CmsStagingGuardEnv {
 
 - P4 のマスク前データは本番 DB にしか入れない(ステージングには入れない)。
 - P5 の前に他 spec の完了は待たない。切替時点の SMTP は既存の docker-mailserver の値を引き継ぐ。
-- リスク: S-4 が入るまでジョブは実行されずキューに残る。その間、画像の purge とサイネージ通知が遅れる。S-4 の適用でキューが消化される。
+- リスク: S-4 が入るまでジョブは実行されずキューに残る。その間、招待メールは送信されず、差し替え・削除・非公開化した画像の purge も行われないため、古い画像がエッジに最長 30 日残りうる。サイネージ通知はジョブを使わないため影響を受けない。S-4 の適用でキューが消化される。
 
 ## 設計確定前の実機検証
 
