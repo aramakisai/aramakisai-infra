@@ -9,10 +9,10 @@ resource "cloudflare_ruleset" "cert_challenge_path" {
   phase   = "http_config_settings"
 
   rules {
-    description = "cms-dev の証明書検証パスを origin へ HTTP で届ける"
+    description = "cms・cms-dev の証明書検証パスを origin へ HTTP で届ける"
     action      = "set_config"
     enabled     = true
-    expression  = "http.host eq \"cms-dev.aramakisai.com\" and starts_with(http.request.uri.path, \"/.well-known/acme-challenge/\")"
+    expression  = "http.host in {\"cms.aramakisai.com\" \"cms-dev.aramakisai.com\"} and starts_with(http.request.uri.path, \"/.well-known/acme-challenge/\")"
 
     action_parameters {
       ssl = "flexible"
