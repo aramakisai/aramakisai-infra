@@ -233,7 +233,7 @@
   - 失敗時も `payload_refresh` を空にする手順を `if: always()` で必ず実行する。ログにデータ・値を出さない
   - 完了状態: 承認後の実行でステージングが本番の複製になり、`users` のマスク対象列にマスク前の値が残っていないことを SQL で確認でき、実行後の `payload_refresh` が空である
   - 状態(2026-12-20): ワークフローとマスク SQL は実装済み。マスク SQL は PostgreSQL 16 に Payload の全 migration を適用した `users` で、期待列との一致・マスク後に元の値が残らないこと・未知の列での中止を実測した。承認後の実行による確認は、本番の `payload` にデータが入った後(6.x)に行う
-  - 状態(2026-12-21): main でワークフローを起動し、Environment の承認待ち。`cms-staging-refresh` も `payload` の `public` スキーマの USAGE を持たない(4.16 と同じ原因)ため、直してから承認する
+  - 状態(2026-12-21): `cms-staging-refresh` に `payload` の `public` スキーマの USAGE を付けた(4.16)うえで main でワークフローを起動し、Environment の承認待ち
   - _Requirements: 12.6, 12.7, 12.8_
 
 - [ ] 4.16 (P) DB の定期エクスポートのワークフローを作る
@@ -242,7 +242,7 @@
   - どの段階で失敗してもジョブを失敗させる。ログにデータ・値を出さない
   - 完了状態: 実行でエクスポートが R2 に保管され、そのエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner` で復元できる
   - 状態(2026-12-20): schedule・workflow_dispatch の実行でエクスポートが R2 に保管されることと、最新のエクスポートを空の PostgreSQL 16 へ `pg_restore --no-owner --exit-on-error` で復元できる(終了コード 0)ことを実測した。このエクスポートは本番の `payload` が空の時点のもので表を含まない。表を含むエクスポートの復元確認は、本番の `payload` にデータが入った後(6.x)に行う
-  - 状態(2026-12-21): 本番の `payload` にデータが入った状態で実行すると、`pg_dump` が `permission denied for schema public` で失敗した。`payload` を空にする手順で作り直した `public` スキーマには、`cms-db-export` と `cms-staging-refresh` の USAGE が無い。migrate ジョブの GRANT は、この 2 つのロールに表とシーケンスの SELECT だけを付け、スキーマの USAGE を付けない(aramakisai-web の `cms/src/db/grants.ts`)。直るまで定期エクスポートは失敗し、表を含むエクスポートの復元は未確認
+  - 状態(2026-12-21): 本番の `payload` にデータが入った状態での最初の実行は、`pg_dump` が `permission denied for schema public` で失敗した。作り直した `public` スキーマには読み取り用ロールの USAGE が無く、migrate ジョブの GRANT も表とシーケンスの SELECT しか付けていなかった。aramakisai-web の `cms/src/db/grants.ts` で USAGE も付けるようにし、本番の migrate ジョブを実行した。`cms-db-export` と `cms-staging-refresh` は USAGE と全表の SELECT を持ち、CREATE と書き込みの権限は無い。再実行でエクスポートが R2 に保管された。表を含むエクスポートの復元は未確認
   - _Boundary: DbExportWorkflow_
   - _Requirements: 4.3, 4.4, 4.5, 5.9_
 
