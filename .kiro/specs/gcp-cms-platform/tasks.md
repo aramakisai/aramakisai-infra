@@ -316,7 +316,7 @@
   - 未確認: サイネージ通知、`cms/` の変更を main へマージしたときの push による自動デプロイ
   - _Requirements: 6.6, 6.7, 7.5, 7.6, 10.7, 10.9_
 
-- [ ] 7. P6: 応答時間を実測し、旧経路を外す
+- [x] 7. P6: 応答時間を実測し、旧経路を外す
 
 - [x] 7.1 応答時間を実測して記録する
   - 切替後の `cms.aramakisai.com` の応答時間を実測し、Runbook に記録する
@@ -325,8 +325,9 @@
   - 結果(2026-12-21): 実測値を Runbook の「応答時間の記録」に書いた。LB への切替が必要な遅さは無く、ドメインマッピングのまま使う
   - _Requirements: 6.8, 6.9_
 
-- [ ] 7.2 Tunnel の `cms` ingress と K3s 上の CMS マニフェストを削除する
+- [x] 7.2 Tunnel の `cms` ingress と K3s 上の CMS マニフェストを削除する
   - Tunnel の `cms.aramakisai.com` の ingress を削除する
   - K3s 上の CMS のアプリ・ジョブ・アプリ用シークレットのマニフェストを削除する。Application `cms`・`cms-secrets` は、CNPG `directus-db` とそのバックアップ・認証情報を管理するため残す(prune で旧 DB が消えるのを防ぐ。旧 DB と K3s 自体の撤去は S-6)
   - 完了状態: Terraform と GitOps から旧 CMS の経路とマニフェストが消え、`cms.aramakisai.com` が引き続き Cloud Run から応答している
+  - 結果(2026-12-21): PR #494 をマージし、ArgoCD の同期で旧 CMS の Deployment・Service・NetworkPolicy・`cms-secrets` が消えたことを確認した。`directus-db` の Cluster と PVC は同じ UID のままで、WAL アーカイブと日次バックアップの状態も正常。Tunnel の `cms.aramakisai.com` の経路は Terraform で削除し、その後も `/api/health` とログインページは 200
   - _Requirements: 6.1, 5.4_
