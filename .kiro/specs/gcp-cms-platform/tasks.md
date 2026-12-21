@@ -179,12 +179,13 @@
   - 完了状態: V-6・V-3 の結果と採った分岐、証明書の発行所要時間が記録され、`https://cms-dev.aramakisai.com` が Cloudflare 経由で応答し、run.app の URL が無効になっている
   - _Requirements: 6.5, 12.11_
 
-- [ ] 4.9 プレビュー・dev の frontend の参照先をステージング CMS にし、サービストークンを付与する(aramakisai-web)
+- [x] 4.9 プレビュー・dev の frontend の参照先をステージング CMS にし、サービストークンを付与する(aramakisai-web)
   - プレビュー(`*.workers.dev`)と dev の Worker のビルド時の CMS の URL を `https://cms-dev.aramakisai.com` にし、サーバー側の取得にサービストークンのヘッダを付ける(FrontendStagingAccess)
   - `ci_CMS_DEV_ACCESS_CLIENT_ID`・`ci_CMS_DEV_ACCESS_CLIENT_SECRET` を `web-ci-pr` プールで Secret Manager から取得し、`--secrets-file` で Worker の secret に渡す
   - ブラウザからのメディアは現行どおり CMS の URL を `<img>` に出す。表示できなかった場合の中継方式は 4.10 の V-2 の結果で決める
   - 完了状態: PR 上でプレビューのデプロイとサービストークンの付与が通り、6.2 とステージング更新の後に aramakisai-web の dev にマージされ、プレビュー・dev のデプロイに反映されている
   - 状態(2026-12-20): PR 上でプレビューのデプロイとサービストークンの付与は通った(サービストークン付きの `site_settings` の取得が JSON で返る)。PR のステージング向け e2e は、ステージング CMS にコンテンツが無いため企画・サイト設定・地図を前提とするテストが失敗する。ステージング更新(4.15、6.x の後)で解消する見込みで、マージ前に再実行して確認する
+  - 結果(2026-12-21): ステージング更新の後に PR の CI を再実行し、コンテンツが無いために失敗していたステージング向け e2e がすべて通った。dev へマージし、dev の Worker のデプロイも成功した。実ブラウザで Access を通って dev を開き、トピック・企画一覧・地図・タイムテーブルにステージング CMS のデータと画像が出ること、ページに本番 CMS の URL が無いことを確認した
   - _Requirements: 12.5, 12.13, 12.14_
 
 - [ ] 4.10 V-2 を実施し、ステージングの Access 保護とメディア表示の方式を確定する
@@ -204,12 +205,13 @@
   - _Depends: 4.7_
   - _Requirements: 7.1, 12.3_
 
-- [ ] 4.12 `cms-ci.yml` に CmsDeployPipeline のデプロイジョブを実装する(aramakisai-web)
+- [x] 4.12 `cms-ci.yml` に CmsDeployPipeline のデプロイジョブを実装する(aramakisai-web)
   - `push`(main)・`workflow_dispatch` で本番、`pull_request`(同一リポジトリのブランチ)でステージングへデプロイする。infra への bump PR は作らず、GitHub Environment の承認は入れない
   - runner・migrate の 2 イメージを GHCR に `:<commit sha>` で push し、push 結果の digest で以降を指定する
   - WIF で deployer SA を impersonate → migrate ジョブのイメージを migrate の digest に更新 → `gcloud run jobs execute --wait` → 成功時だけ `gcloud run deploy --image <runner digest> --labels commit-sha=<sha>`
   - `concurrency.group` は本番 `cms-deploy-prod`、ステージング `cms-deploy-staging`、どちらも `cancel-in-progress: false`
   - 完了状態: PR 上でステージングへのデプロイが通り、6.2 の後に aramakisai-web の main にマージされ、`cms-ci.yml` が CmsDeployPipeline の契約を満たしている
+  - 結果(2026-12-21): PR 上でステージングへ、main から `workflow_dispatch` で本番へデプロイできた。migrate ジョブが成功した後に `cms-prod` の新リビジョンへトラフィックが移り、`commit-sha` ラベルは main のコミットと一致した。push(main)の起動条件は `cms/**` の変更で、この PR のマージは `cms/` を変えないため push では起動していない
   - _Requirements: 10.4, 10.5, 10.6, 10.7, 10.9, 10.10, 12.4_
 
 - [x] 4.13 ステージングでデプロイパイプラインを検証する
@@ -227,13 +229,14 @@
   - 結果(2026-12-20): ステージングの R2 キーで本番バケットへの PUT は AccessDenied(ステージングのバケットへは成功)。ステージングの runtime・migrator は `has_database_privilege` で `payload` の CONNECT が無く `payload_staging` にはある。`cms-staging-migrate` を `DB_NAME=payload` に上書きして実行すると、接続が `User does not have CONNECT privilege.` で拒否されてジョブが失敗した。`cms-prod`・`cms-prod-migrate` の IAM は `cms-prod-deployer` の run.developer だけで、`cms-staging-deployer` にはプロジェクトのロールも無い。`cms-prod-deploy` のプロバイダ条件は main への push・workflow_dispatch に限られ、PR の実行は `cms-staging-deploy` で認証している。運用者の手元接続とプレビューのサービストークン(200、無しは Access へ 302)は成功。人の Access ログインは、実ブラウザで Access を通ってステージング CMS の管理画面に届いた
   - _Requirements: 1.3, 5.10, 10.2, 12.9, 12.10_
 
-- [ ] 4.15 マスク定義とステージング更新のワークフローを作る
+- [x] 4.15 マスク定義とステージング更新のワークフローを作る
   - マスク SQL: 適用前に `users` の列一覧を期待値と比較し、未知の列があれば中止する。`email` を `user-<id>@aramakisai.invalid` に、パスワードのハッシュとソルト・再設定トークン・外部 IdP の ID(`authentik_sub`)を NULL にし、ログインセッションの表を空にする
   - ワークフロー: `workflow_dispatch` のみ、Environment `cms-staging-refresh`(reviewer は team `infra`、管理者 bypass 無効、main のみ)を作って承認を要求する。WIF で `cms-staging-refresh` を impersonate し、`payload_refresh` を作り直して本番を復元 → 列検査とマスク → `payload_staging` を作り直して `pg_restore --no-owner --role=<staging migrator>` → R2 の本番メディアをステージングへ同期 → `payload_refresh` を空にする
   - 失敗時も `payload_refresh` を空にする手順を `if: always()` で必ず実行する。ログにデータ・値を出さない
   - 完了状態: 承認後の実行でステージングが本番の複製になり、`users` のマスク対象列にマスク前の値が残っていないことを SQL で確認でき、実行後の `payload_refresh` が空である
   - 状態(2026-12-20): ワークフローとマスク SQL は実装済み。マスク SQL は PostgreSQL 16 に Payload の全 migration を適用した `users` で、期待列との一致・マスク後に元の値が残らないこと・未知の列での中止を実測した。承認後の実行による確認は、本番の `payload` にデータが入った後(6.x)に行う
   - 状態(2026-12-21): `cms-staging-refresh` に `payload` の `public` スキーマの USAGE を付けた(4.16)うえで main でワークフローを起動し、Environment の承認待ち
+  - 結果(2026-12-21): 承認後の実行が成功した。`payload_staging` の `users` は、`email` がすべて `user-<id>@aramakisai.invalid` になり、ほかのマスク対象列はすべて NULL、ログインセッションの表は空であることを SQL で確認した。実行後の `payload_refresh` は空
   - _Requirements: 12.6, 12.7, 12.8_
 
 - [x] 4.16 (P) DB の定期エクスポートのワークフローを作る
@@ -305,7 +308,8 @@
   - aramakisai-web の main へのマージで infra への PR なしに本番へデプロイされ、稼働中のコミットを確認できることを確かめる
   - 完了状態: 上記の確認結果が記録され、主要画面が移行前と同じく使える
   - 状態(2026-12-21): 次を確認した。移行前からある media の本文のハッシュが新旧で一致。非公開のファイルは、未ログインでは `serve` が 404、`file` が 403。未ログインの `/api/media/` は 2 回目の要求でキャッシュヒット。公開 JSON はヒットし、65 秒後に期限切れ。ログイン POST は 10 秒間に 5 回を超えると 429。`payload-token` 付き(ダミー値)の要求はキャッシュを使わない。ログインページと公式サイトの主要ページは 200
-  - 未確認: Google ログインの完了とログイン後の操作(更新・アップロード・サイネージ通知)、aramakisai-web の main へのマージによる自動デプロイ
+  - 状態(2026-12-21): main からの `workflow_dispatch` で、infra への PR なしに本番へデプロイされた。稼働中のコミットをラベルで確認でき、`SMTP_HOST` などの設定も残った。デプロイ後も CMS と公式サイトは 200 で、media のハッシュも移行前と一致した
+  - 未確認: Google ログインの完了とログイン後の操作(更新・アップロード・サイネージ通知)、`cms/` の変更を main へマージしたときの push による自動デプロイ
   - _Requirements: 6.6, 6.7, 7.5, 7.6, 10.7, 10.9_
 
 - [ ] 7. P6: 応答時間を実測し、旧経路を外す
