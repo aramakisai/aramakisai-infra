@@ -154,6 +154,15 @@ spec:
 
 **DBリソースについて**: CloudNativePG Operator 自体は Helm (`cloudnativepg.yaml`) で管理。DB Cluster 定義は各アプリの `manifests/prod/<service>/db-cluster.yaml` に配置。
 
+### 別サーバー (Coolify)
+**目的**: K3s 外の Coolify サーバー `aramakisai-server` の公開経路 (Discord bot `arachan-bot.aramakisai.com`)
+```
+terraform/tunnel.tf             ← Tunnel aramakisai-server-v2 (resource 名 server)
+terraform/dns.tf                ← cloudflare_record.arachan_bot
+docs/coolify-server-runbook.md  ← cloudflared の常駐設定・確認手順・ホスト名の追加手順
+```
+サーバー本体・Coolify・cloudflared の常駐はこのリポジトリの管理外 (手作業)。
+
 ## プロジェクトメモリ同期プロセス
 
 仕様完了（`phase: completed`）または変更時、インフラの変更情報を主要ドキュメント（`CLAUDE.md`, `steering/` 内ドキュメント）に確実に反映・同期します。

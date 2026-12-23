@@ -66,6 +66,7 @@ Terraform でクラウドリソースを定義し、Ansible で K3s クラスタ
 | CNPG `directus-db` | `prod` | 旧 CMS の DB。CMS 本体は Cloud Run で動き、K3s には旧データの保全用に残している |
 | [Docker Mailserver (DMS)](https://docker-mailserver.github.io/docker-mailserver/) | `prod` | メールサーバー |
 | cloudflared | `cloudflared` | Cloudflare Tunnel クライアント |
+| 別サーバー (Coolify、`arachan-bot.aramakisai.com`) | — (K3s 外) | Discord bot。Tunnel と DNS は Terraform、サーバー本体は手作業で管理。運用は [docs/coolify-server-runbook.md](docs/coolify-server-runbook.md) |
 | [ESO](https://external-secrets.io) | `external-secrets` | Kubernetes ↔ Infisical シークレット同期 |
 | [CloudNativePG](https://cloudnative-pg.io) | `cnpg-system` | PostgreSQL Operator |
 | [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | `prod` | パスワードマネージャー (SSO対応) |
