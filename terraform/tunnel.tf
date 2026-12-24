@@ -101,6 +101,12 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "server" {
       service  = "http://localhost:80"
     }
 
+    # 唐揚げ注文アプリの API (karaage-order リポジトリの server/)。ページは karaage.aramakisai.com の Worker が配信する
+    ingress_rule {
+      hostname = "karaage-api.aramakisai.com"
+      service  = "http://localhost:80"
+    }
+
     ingress_rule {
       service = "http_status:404"
     }

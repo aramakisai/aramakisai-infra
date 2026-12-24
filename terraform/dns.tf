@@ -407,6 +407,16 @@ resource "cloudflare_record" "arachan_bot" {
   comment         = "Discord bot (別サーバー用 Cloudflare Tunnel)"
 }
 
+# 唐揚げ注文アプリの API。Coolify でアプリが起動してから apply する
+resource "cloudflare_record" "karaage_api" {
+  zone_id = local.tf_inputs.cloudflare_zone_id
+  name    = "karaage-api"
+  value   = "${cloudflare_zero_trust_tunnel_cloudflared.server.id}.cfargotunnel.com"
+  type    = "CNAME"
+  proxied = true
+  comment = "唐揚げ注文アプリ API (別サーバー用 Cloudflare Tunnel)"
+}
+
 # Staging CMS (Cloud Run ドメインマッピング)
 resource "cloudflare_record" "cms_dev" {
   zone_id = local.tf_inputs.cloudflare_zone_id
