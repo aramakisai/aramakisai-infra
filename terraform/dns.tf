@@ -160,18 +160,12 @@ resource "cloudflare_record" "spf" {
 }
 
 # Google のドメイン所有確認 (Cloud Run ドメインマッピング用)。
-# cms-dev 等は CNAME で同名に TXT を置けないため、親ドメインの apex で確認する
-data "google_site_verification_token" "aramakisai_com" {
-  provider            = google.siteverification
-  type                = "INET_DOMAIN"
-  identifier          = "aramakisai.com"
-  verification_method = "DNS_TXT"
-}
-
+# cms-dev 等は CNAME で同名に TXT を置けないため、親ドメインの apex で確認する。
+# トークンは API の呼び出し元ごとに異なり、data source で引くと手元と CI の apply で値が入れ替わるため固定する
 resource "cloudflare_record" "google_site_verification" {
   zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "@"
-  value   = data.google_site_verification_token.aramakisai_com.token
+  value   = "google-site-verification=3GjFmIGQQMQe1vASzeFyrb4vX9sjy8wFEgaj9jaVLpE"
   type    = "TXT"
   proxied = false
   comment = "Google Site Verification (Cloud Run ドメインマッピング)"
@@ -180,10 +174,10 @@ resource "cloudflare_record" "google_site_verification" {
 resource "google_site_verification_web_resource" "aramakisai_com" {
   provider = google.siteverification
   site {
-    type       = data.google_site_verification_token.aramakisai_com.type
-    identifier = data.google_site_verification_token.aramakisai_com.identifier
+    type       = "INET_DOMAIN"
+    identifier = "aramakisai.com"
   }
-  verification_method = data.google_site_verification_token.aramakisai_com.verification_method
+  verification_method = "DNS_TXT"
 
   depends_on = [cloudflare_record.google_site_verification]
 }
