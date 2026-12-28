@@ -165,7 +165,7 @@ email claim を読むため、`ansible/roles/zitadel-bootstrap/vars/resources.ym
 - 認証は WIF プール `terraform-apply` で SA `terraform-apply` を impersonate する (main 上の `terraform-apply.yml` に限定)。state 用トークンは Secret Manager の `tf_TFC_API_TOKEN`。
 - SA の権限はプロジェクトの `roles/owner` (Terraform 管理) と、組織の `roles/resourcemanager.organizationViewer`・課金アカウントの `roles/billing.viewer` (Terraform 外の手動付与)。ドメイン所有確認の読み取りのため Site Verification の所有者にも加える。
 - プロジェクトの owner を持つため、`terraform/**`・`terraform-apply.yml`・`check-terraform-plan.py` の変更は本番権限の変更としてレビューする。
-- リポジトリが公開のため、plan ファイル・JSON・terraform の出力はランナーの一時領域に置き、ログと job summary にはリソースアドレス・操作種別・`Error:` の行だけを出す。
+- リポジトリが公開のため、plan ファイル・JSON・terraform の出力はランナーの一時領域に置き、ログと job summary にはリソースアドレスと操作種別だけを出す。失敗の詳細は手元の `terraform plan` で確認する。
 
 ### zitadel-bootstrap 系 playbook
 本番では `ZITADEL_EXTERNAL_DOMAIN=idp.aramakisai.com` の指定が必須 (README のコマンド例参照)。`--check` 非対応: 参照 API の応答を前提とする処理が check モードで失敗する。
