@@ -34,6 +34,10 @@ terraform apply
 挙動であり、他の変更と無関係に発生する。apply 対象を `-target` で絞る必要はなく、
 他の変更とまとめて apply してよい。
 
+**自動適用:** `terraform/**` の変更が main にマージされると `terraform-apply.yml` が plan し、作成・更新だけなら承認なしで apply する (`gh workflow run terraform-apply.yml` でも起動できる)。
+削除・置換を含む plan は何も適用せずに失敗し Discord へ通知するので、内容を確認して手元で `terraform apply` する (`tailscale_tailnet_key.k3s_nodes` の置換だけは自動適用する)。
+ログに出るのはリソースアドレスと操作種別だけで、属性の差分は手元の `terraform plan` で確認する。
+
 ### 2. Ansible (構成管理)
 ```bash
 # K3s ブートストラップ実行 (Terraform適用後に手動実行)
@@ -97,7 +101,7 @@ kube-apiserver への権限はすべて `gitops/manifests/prod/kube-access/` の
 
 ### Tailscale ACL
 
-tailnet policy の正本は `terraform/tailscale-acl.hujson.tftpl`。Admin console で直接編集せず、tftpl を PR で変更し、マージ後に `terraform apply -target=tailscale_acl.this` で適用する (`tests` が保存時に検証される)。
+tailnet policy の正本は `terraform/tailscale-acl.hujson.tftpl`。Admin console で直接編集せず、tftpl を PR で変更する。マージ後は `terraform-apply.yml` が適用する (`tests` が保存時に検証される)。
 
 ### GitHub 障害時の挙動
 

@@ -152,6 +152,8 @@ terraform apply
    └── ESO (wave: -1) → 全アプリ (wave: 0) の順で自律 sync
 ```
 
+main にマージした `terraform/**` の変更は `terraform-apply.yml` が自動で適用します。削除・置換を含む plan は適用せず Discord へ通知するため、手元で `terraform apply` します。
+
 ### 4. MagicDNS ホスト名を更新
 
 初回 apply 後、Tailscale admin console でノードのホスト名を確認し、
@@ -237,7 +239,7 @@ make kubectl ARGS="get pods -A"          # kubectl --context aramakisai-prod
 
 正本は `terraform/tailscale-acl.hujson.tftpl` で、`tailscale_acl.this` が適用する。Admin console では編集しない。
 
-- 変更手順: tftpl を編集して PR → マージ後に `terraform apply -target=tailscale_acl.this`。ファイル内の `tests` は適用時 (保存時) に検証され、満たさない policy は拒否される。
+- 変更手順: tftpl を編集して PR → マージ後に `terraform-apply.yml` が適用する。ファイル内の `tests` は適用時 (保存時) に検証され、満たさない policy は拒否される。
 - tagOwners の個人アカウントは sensitive 変数 `tailscale_acl_owner_email` (GCP Secret Manager の `tf_TF_VAR_tailscale_acl_owner_email`) で注入する。リポジトリには書かない。
 - grants は許可リスト方式で、全許可は置かない。人の端末 (`autogroup:member`) から `tag:k3s-node`・自分の端末・`tag:scaletest` へは全ポート、`tag:ci` から `tag:k3s-node` へは tcp 22・6443・10250 のみ許可する。`tag:k3s-node` と `tag:scaletest` 発の許可はない。
 - 新たな tailnet 経路を足すときは、grants と `tests` の両方を更新する。

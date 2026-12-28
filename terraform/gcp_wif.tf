@@ -62,6 +62,15 @@ locals {
         "assertion.environment == 'cms-staging-refresh'",
       ])
     }
+    terraform-apply = {
+      repo = "infra"
+      sa   = "terraform-apply"
+      condition = join(" && ", [
+        "assertion.job_workflow_ref == '${local.infra_wf}/terraform-apply.yml@refs/heads/main'",
+        "assertion.ref == 'refs/heads/main'",
+        "assertion.event_name in ['push','workflow_dispatch']",
+      ])
+    }
   }
 }
 

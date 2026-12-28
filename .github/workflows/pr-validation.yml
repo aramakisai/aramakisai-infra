@@ -24,10 +24,9 @@ jobs:
       - name: Install dependencies
         run: make setup
 
+      # ansible-lint は uv の独立環境で動くため、コレクション同梱の ansible を同じ環境に入れる
       - name: Install Ansible and collections
-        run: |
-          pip install ansible-core --quiet
-          ansible-galaxy collection install ansible.posix
+        run: uv tool install --force --with ansible ansible-lint
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4

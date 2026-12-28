@@ -25,7 +25,9 @@ authentik_*.tf.disabled ← Authentik 時代の定義一式。ルートモジュ
 variables.tf / outputs.tf  ← 変数・出力
 ```
 
-tailnet policy の変更手順: tftpl を編集 → PR → マージ後 `terraform apply -target=tailscale_acl.this`。`tests` が保存時に検証される。grants は許可リスト方式で、`autogroup:member` → `tag:k3s-node`・`autogroup:self`・`tag:scaletest` は全ポート、`tag:ci` → `tag:k3s-node` は tcp 22・6443・10250 のみ。`tag:k3s-node`・`tag:scaletest` 発の許可はない。新たな経路を足すときは grants と tests の両方を更新する。
+`.github/workflows/terraform-apply.yml` が main への反映を自動適用し、`scripts/check-terraform-plan.py` が適用可否を判定する (テストは `scripts/test-check-terraform-plan.py`)。
+
+tailnet policy の変更手順: tftpl を編集 → PR → マージ (自動適用)。`tests` が保存時に検証される。grants は許可リスト方式で、`autogroup:member` → `tag:k3s-node`・`autogroup:self`・`tag:scaletest` は全ポート、`tag:ci` → `tag:k3s-node` は tcp 22・6443・10250 のみ。`tag:k3s-node`・`tag:scaletest` 発の許可はない。新たな経路を足すときは grants と tests の両方を更新する。
 
 ### Ansible (`ansible/`)
 **目的**: K3s クラスターのブートストラップと構成管理  

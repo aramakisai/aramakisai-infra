@@ -52,6 +52,7 @@ locals {
     tf_TF_VAR_ssh_public_key                  = []
     tf_TF_VAR_ci_ssh_public_key               = []
     tf_TF_VAR_netdata_space_id                = []
+    tf_TFC_API_TOKEN                          = []
   }
 
   secret_readers = merge([

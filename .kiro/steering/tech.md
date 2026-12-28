@@ -20,7 +20,7 @@ tailnet policy (ACL) は `terraform/tailscale-acl.hujson.tftpl` を正本とし�
 
 ## Core Technologies
 
-- **IaC**: Terraform >= 1.11、実行は手元 (local 実行)、tfstate の保存のみ Terraform Cloud (HCP Terraform)
+- **IaC**: Terraform >= 1.11、local 実行 (GitHub Actions のランナーまたは手元)、tfstate の保存のみ Terraform Cloud (HCP Terraform)
 - **構成管理**: Ansible >= 2.14
 - **Kubernetes**: K3s v1.36.3+k3s1 (シングルノード、prod-node-1)
 - **CNI**: Cilium (Flannel・NetworkPolicy は無効化)
@@ -158,6 +158,14 @@ email claim を読むため、`ansible/roles/zitadel-bootstrap/vars/resources.ym
 
 ### Terraform の適用範囲
 `terraform/main.tf` の `locals.nodes` は `prod-node-1` のみ (単一ノード)。placement group は `terraform/placement.tf` に残す。
+
+### Terraform の自動適用 (`terraform-apply.yml`)
+- main への push (`terraform/**`・ワークフロー・判定スクリプトの変更) と `workflow_dispatch` で、最新の main を plan して apply する。
+- 判定は `scripts/check-terraform-plan.py`。作成・更新・読み取りだけなら適用し、削除・置換・未知の操作を含めば何も適用せず失敗して Discord に通知する。例外は `tailscale_tailnet_key.k3s_nodes` の置換だけ。止まった変更は手元で apply する。
+- 認証は WIF プール `terraform-apply` で SA `terraform-apply` を impersonate する (main 上の `terraform-apply.yml` に限定)。state 用トークンは Secret Manager の `tf_TFC_API_TOKEN`。
+- SA の権限はプロジェクトの `roles/owner` (Terraform 管理) と、組織の `roles/resourcemanager.organizationViewer`・課金アカウントの `roles/billing.viewer` (Terraform 外の手動付与)。ドメイン所有確認の読み取りのため Site Verification の所有者にも加える。
+- プロジェクトの owner を持つため、`terraform/**`・`terraform-apply.yml`・`check-terraform-plan.py` の変更は本番権限の変更としてレビューする。
+- リポジトリが公開のため、plan ファイル・JSON・terraform の出力はランナーの一時領域に置き、ログと job summary にはリソースアドレスと操作種別だけを出す。失敗の詳細は手元の `terraform plan` で確認する。
 
 ### zitadel-bootstrap 系 playbook
 本番では `ZITADEL_EXTERNAL_DOMAIN=idp.aramakisai.com` の指定が必須 (README のコマンド例参照)。`--check` 非対応: 参照 API の応答を前提とする処理が check モードで失敗する。
