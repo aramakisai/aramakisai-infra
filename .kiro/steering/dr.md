@@ -122,6 +122,14 @@ make kubectl ARGS="delete cluster <name> -n prod"
 
 古い `full-recovery` Job が残ったまま再作成すると PVC が `initializing` のまま止まる。
 
+### CMS (Cloud SQL) のバックアップ
+
+本番 CMS の DB は Cloud SQL インスタンス `cms` の `payload`。K3s の CNPG には依存しないため、ノードの DR (`dr-recovery`) の対象外。
+
+- 自動バックアップ (保持 14 世代は仮の値) と PITR (トランザクションログ 7 日) を有効にしている (`terraform/gcp_sql.tf`)
+- `cms-db-export.yml` が `payload` を毎日 custom 形式でエクスポートし、R2 の `aramakisai-cms-db-exports` に保管する。30 日で削除する (仮の値)。空の PostgreSQL へ `pg_restore --no-owner` で復元できる
+- 手元からの接続は `scripts/cms-db/connect.sh`。接続・ロールバック・ステージング更新の手順は `docs/cms-gcp-runbook.md`
+
 ### Directus の WAL について
 
 `directus-db` は旧 CMS の DB で、本番 CMS は Cloud Run へ移行済みのため旧データの保全のためだけに残している。B2 に WAL バックアップを蓄積しており、DR 時は `bootstrap.recovery` で B2 から自動復元される（`gitops/manifests/prod/cms/db-cluster.yaml` 参照）。

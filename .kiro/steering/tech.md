@@ -79,6 +79,19 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 - **Swap設定**: 全ノード共通で 4GB swap を Ansible（swap ロール）で作成。kubelet `fail-swap-on=false` を設定（ホスト側プロセスの OOM 安全弁）。Pod cgroup には swap を割り当てない「NoSwap」挙動を維持し、K8s 資源モデルの予測可能性を保つ。
 - **障害復旧**: dr-trigger が障害を通知し、人が dr-recovery を起動・承認して復旧する (単一ノード構成のみ自動化)。詳細は [dr.md](dr.md) 参照。
 
+### CMS の実行基盤 (Cloud Run)
+- CMS (Payload) は GCP プロジェクト `aramakisai-home-page` の asia-northeast1 で動く。本番は Cloud Run `cms-prod` (`cms.aramakisai.com`、ドメインマッピング)、ステージングは `cms-staging` (`cms-dev.aramakisai.com`)。定義は `terraform/gcp_run.tf`・`gcp_sql.tf`・`gcp_secrets.tf`・`gcp_iam.tf`・`gcp_wif.tf`
+- DB は Cloud SQL (PostgreSQL) インスタンス `cms`。データベースは `payload` (本番)・`payload_staging`・`payload_refresh` (ステージング更新の作業用)。IAM DB 認証で接続し、パスワードは持たない。自動バックアップ (保持 14 世代は仮の値) と PITR (トランザクションログ 7 日) を有効にしている
+- メディアは Cloudflare R2 のバケット `aramakisai-cms-media` (本番)・`aramakisai-cms-media-staging` に S3 互換 API で置く。DB の定期エクスポートは `aramakisai-cms-db-exports` に保管する (`cms-db-export.yml`、毎日)
+- シークレットは GCP Secret Manager (ID は `<scope>_<KEY>`、scope は `prod`・`staging`・`ci`・`tf`・`ops`) に置き、Cloud Run が secret env として読む。一覧と読み取り主体の正本は `terraform/gcp_secrets.tf`。値は Infisical に置かない
+- デプロイは aramakisai-web の `cms-ci.yml` が行う。PR は `cms-staging`、main へのマージは `cms-prod` へ、Workload Identity 連携で infra への PR なしに直接デプロイする。migrate は Cloud Run ジョブ (`cms-prod-migrate`・`cms-staging-migrate`)
+- Secret Manager のキー (値は書かない): 本番の実行時 `prod_PAYLOAD_SECRET`・`prod_CMS_PROD_OIDC_CLIENT_ID`・`prod_CMS_PROD_OIDC_CLIENT_SECRET` (Zitadel の OIDC クライアント。CMS の env 名は `AUTHENTIK_CLIENT_ID`・`AUTHENTIK_CLIENT_SECRET`)・`prod_NOREPLY_SMTP_PASSWORD`・`prod_CLOUDFLARE_PURGE_TOKEN` (手動発行。詳細は「CMS の purge 用 Cloudflare API トークン」)・`prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`・`prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET` (`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.signage_notify` の出力を apply 後に手動登録)・`prod_S3_ACCESS_KEY_ID`・`prod_S3_SECRET_ACCESS_KEY`、ステージングの `staging_PAYLOAD_SECRET`・`staging_S3_*`、運用の `ops_*` (R2 キー。下記の表)、aramakisai-web の CI 用の `ci_*`。`CLOUDFLARE_ZONE_ID`・`SIGNAGE_NOTIFY_URL` は秘匿でないため Cloud Run の通常の env
+- 手順は [docs/cms-gcp-runbook.md](../../docs/cms-gcp-runbook.md) (ロールバック・手元接続・ステージング更新)
+
+### CMS のジョブ実行
+- Payload のジョブ(招待メール送信等)の取得には排他がなく、autoRun が全インスタンスで発火すると同じジョブが重複実行される。`cms-prod`・`cms-staging` は env `CMS_JOBS_AUTORUN=false` で autoRun を止めている (CMS 側は `'false'` のときだけ止める実装)
+- ジョブを実行する経路は現状ない。ジョブの実行と Cloud Scheduler は aramakisai-web の spec `cms-jobs-cloud-run` が扱う。それまで招待メールの送信と画像のエッジキャッシュの purge はキューに残る
+
 ### 旧 CMS の DB (K3s)
 - 本番 CMS (Payload) は Cloud Run の `cms-prod` で動く。K3s には CMS 本体 (Deployment・Service・Job) を置かない
 - CNPG `directus-db` (`gitops/manifests/prod/cms/`) は旧データの保全のために残す。ScheduledBackup `directus-db-daily`・監視・NetworkPolicy も継続する。ロール `payload`・`payload_app` は `managed.roles` で管理し、認証情報の Secret は Application `cms-secrets` の ExternalSecret (`cms-db-credentials`・`cms-app-db-credentials`) が用意する
@@ -283,14 +296,11 @@ ssh root@prod-node-1 "systemctl status os-update-notify.timer; cat /var/run/rebo
 - **Ansible & 復旧**: `K3S_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`, `CLOUDFLARE_TUNNEL_ID`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` (Infisical 読取用 CI identity。infisical-auth の素材も兼ねる), `ARGOCD_GITHUB_DEPLOY_KEY`, `CI_SSH_PRIVATE_KEY`, `TFC_API_TOKEN`, `TFC_WORKSPACE_ID`, `TAILSCALE_TAILNET` (復旧は `TAILSCALE_OAUTH_CLIENT_ID/SECRET` の書込権限付きクライアントを使用)
 - **Cloudflare Access (E2E CI)**: `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`（`aramakisai-web` の Playwright E2E テストが Cloudflare Access の Authentik ログインを迂回するための Service Token。`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.e2e_ci` が発行元。`aramakisai-web` 側 `staging-e2e-verification` spec が前提としていた secret 名と一致しており乖離なし）
 - **アプリ用シークレット**:
-  - **Authentik**: `AUTHENTIK_SECRET_KEY`, `AUTHENTIK_DB_PASSWORD`, `NOREPLY_SMTP_PASSWORD`（`noreply@aramakisai.com` 用 SMTP パスワード。Vaultwarden・Directus・CMS の SMTP 設定と mailserver の noreply passwd-file 生成でも同一キーを再利用） <!-- confidential:allow -->
+  - **Authentik**: `AUTHENTIK_SECRET_KEY`, `AUTHENTIK_DB_PASSWORD`, `NOREPLY_SMTP_PASSWORD`（`noreply@aramakisai.com` 用 SMTP パスワード。Vaultwarden・Directus の SMTP 設定と mailserver の noreply passwd-file 生成でも同一キーを再利用） <!-- confidential:allow -->
   - **DMS**: `MAILSERVER_LDAP_BIND_PASSWORD`(Authentik LDAP 用、現在はどこからも参照しない), `MAILSERVER_DKIM_KEY`, `MAILSERVER_RESTIC_PASSWORD`, `B2_APPLICATION_KEY_ID`, `B2_APPLICATION_KEY`
   - **Directus**: `DIRECTUS_SECRET`, `DIRECTUS_ADMIN_EMAIL`, `DIRECTUS_ADMIN_PASSWORD`, `DIRECTUS_DB_PASSWORD`, `EMAIL_SMTP_PASSWORD`（Authentik の `NOREPLY_SMTP_PASSWORD` を再利用、新規キーなし）, `DIRECTUS_STAGING_SECRET`, `DIRECTUS_STAGING_ADMIN_EMAIL`, `DIRECTUS_STAGING_ADMIN_PASSWORD`, `DIRECTUS_STAGING_DB_PASSWORD`（staging 用）, `DIRECTUS_LICENSE_KEY`（Open Innovation Grant Key。prod/staging で同一キーを共有し `LICENSE_KEY` env に注入。5 activations枠を消費するため、DB復元先PUBLIC_URL変更時やインスタンス破棄前は要注意）。`directus-db` のメモリ制限は、通常稼働時は約60MiBだが、barman-cloud-backup や wal-archive などのバックアップ処理に伴うメモリスパイクで OOM クラッシュループするのを回避するため、制限を `512Mi` に設定。
   - **Alloy**: `LOKI_URL`, `LOKI_USERNAME`, `LOKI_PASSWORD`, `PROMETHEUS_REMOTE_WRITE_URL`, `PROMETHEUS_USERNAME`, `PROMETHEUS_PASSWORD`
   - **Roundcube**: `MAIL_OAUTH2_CLIENT_SECRET`（Authentik時代）, `MAIL_OAUTH2_CLIENT_SECRET_ZITADEL`, `ROUNDCUBE_OIDC_CLIENT_ID`（Zitadel OIDC App）, `ROUNDCUBE_DES_KEY`
-  - **CMS (Zitadel OIDC)**: `CMS_PROD_OIDC_CLIENT_ID`, `CMS_PROD_OIDC_CLIENT_SECRET`
-  - **CMS (エッジキャッシュ purge)**: `CLOUDFLARE_PURGE_TOKEN`（手動発行。詳細は「CMS の purge 用 Cloudflare API トークン」）。zone ID は Terraform の入力 (`cloudflare_zone_id`) を `cms-prod` の env `CLOUDFLARE_ZONE_ID` に渡す
-  - **CMS (サイネージ通知)**: `SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`, `SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET`（`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.signage_notify` の出力を apply 後に手動登録。通知先 URL は非秘匿のため `cms-prod` の env `SIGNAGE_NOTIFY_URL`）
   - **Presence Tracker**: `TF_VAR_authentik_room_presence_client_secret` (TF/ESO共用), `PRESENCE_AUTH_SECRET`, `PRESENCE_AUTHENTIK_API_TOKEN`, `PRESENCE_RESET_SECRET`, `PRESENCE_DISCORD_BOT_TOKEN`
   - **Vaultwarden**: `VAULTWARDEN_ADMIN_TOKEN`, `VAULTWARDEN_DB_PASSWORD`, `VAULTWARDEN_ORG_CREATION_USERS`, `VAULTWARDEN_OIDC_CLIENT_ID`, `VAULTWARDEN_OIDC_CLIENT_SECRET`, `VAULTWARDEN_RESTIC_REPOSITORY`, `VAULTWARDEN_RESTIC_PASSWORD`（SMTP は専用キーを持たず、Authentik の `NOREPLY_SMTP_PASSWORD` を再利用）
   - **Directus SSO**: `DIRECTUS_PROD_OIDC_CLIENT_SECRET`（prod 用 Authentik OIDC Client Secret）, `DIRECTUS_STG_OIDC_CLIENT_SECRET`（stg 用）。`DIRECTUS_PROD_OIDC_CLIENT_ID` / `DIRECTUS_STG_OIDC_CLIENT_ID` は `"directus-prod"` / `"directus-stg"` 固定でコードに直書き（変数なし）。

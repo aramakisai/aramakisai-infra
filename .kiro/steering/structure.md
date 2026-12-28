@@ -17,6 +17,14 @@ firewall.tf          ← Hetzner ファイアウォールルール
 network.tf           ← Hetzner プライベートネットワーク
 dns.tf               ← Cloudflare DNS レコード
 tunnel.tf            ← Cloudflare Tunnel 設定
+gcp_project.tf       ← GCP プロジェクトの API 有効化 (CMS の基盤)
+gcp_run.tf           ← CMS の Cloud Run サービス (`cms-prod`・`cms-staging`)・migrate ジョブ・ドメインマッピング
+gcp_sql.tf           ← CMS の Cloud SQL インスタンスとデータベース・IAM DB ユーザー
+gcp_secrets.tf       ← Secret Manager のシークレットと読み取り主体の正本
+gcp_iam.tf / gcp_wif.tf ← CMS のサービスアカウントと、GitHub Actions 向け Workload Identity 連携
+gcp_tf_inputs.tf     ← Secret Manager から読む Terraform の入力
+cloudflare_r2.tf     ← R2 バケット (CMS のメディア・DB エクスポート ほか)
+cloudflare_cms_*.tf  ← CMS の Cloudflare 設定 (ログインのレート制限・メディアのリダイレクト)
 access.tf            ← Cloudflare Access (dev/workers.dev 保護 + Zitadel OIDC IdP)
 tailscale.tf         ← Tailscale auth key 発行と tailnet policy 適用 (tailscale_acl.this)
 tailscale-acl.hujson.tftpl ← tailnet policy (ACL) の正本。grants と tests を持つ。tagOwners のメールは変数 tailscale_acl_owner_email で注入

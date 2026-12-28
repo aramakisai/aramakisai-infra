@@ -37,7 +37,7 @@ Terraform でクラウドリソースを定義し、Ansible で K3s クラスタ
 ```
 .
 ├── docs/               運用手順書 (dr-runbook.md = DR、node-scaling-runbook.md = ノード増減、idp-outage-runbook.md = IdP 停止時 ほか)
-├── terraform/          クラウドリソース定義 (Hetzner / Cloudflare / Tailscale)。tailnet policy の正本は tailscale-acl.hujson.tftpl
+├── terraform/          クラウドリソース定義 (Hetzner / Cloudflare / Tailscale / GCP = CMS の Cloud Run・Cloud SQL・Secret Manager)。tailnet policy の正本は tailscale-acl.hujson.tftpl
 ├── .github/            ワークフロー (DR・k3s-upgrade・kube-cert-issue・cms-staging-refresh・cms-db-export 等) と scripts/ (kube-oidc.sh 等)
 ├── scripts/            運用スクリプト (kube-login.sh = make kube-login の実体、scaletest/ = ノード増減の Hetzner 実機検証ハーネス、cms-db/ = CMS の DB 運用 SQL・接続スクリプト 等)
 ├── ansible/            K3s クラスター初期化
@@ -63,6 +63,7 @@ Terraform でクラウドリソースを定義し、Ansible で K3s クラスタ
 | サービス | Namespace | 用途 |
 |---------|-----------|------|
 | [Zitadel](https://zitadel.com) | `prod` | Identity Provider (SSO) |
+| CMS ([Payload](https://payloadcms.com)) | GCP Cloud Run `cms-prod` / `cms-staging` | Headless CMS。DB は Cloud SQL、メディアは Cloudflare R2。デプロイは aramakisai-web の `cms-ci.yml`。運用は [docs/cms-gcp-runbook.md](docs/cms-gcp-runbook.md) |
 | CNPG `directus-db` | `prod` | 旧 CMS の DB。CMS 本体は Cloud Run で動き、K3s には旧データの保全用に残している |
 | [Docker Mailserver (DMS)](https://docker-mailserver.github.io/docker-mailserver/) | `prod` | メールサーバー |
 | cloudflared | `cloudflared` | Cloudflare Tunnel クライアント |
