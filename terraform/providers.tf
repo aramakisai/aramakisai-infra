@@ -99,6 +99,12 @@ provider "google" {
   region                = var.gcp_region
   user_project_override = true
   billing_project       = var.gcp_project_id
+  # 既定の scope には siteverification が無く、CI の SA の impersonate トークンには明示が要る (ユーザーの ADC はログイン時の scope を使う)
+  scopes = [
+    "https://www.googleapis.com/auth/cloud-platform",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/siteverification",
+  ]
 }
 
 provider "healthchecksio" {

@@ -188,6 +188,13 @@ resource "google_site_verification_web_resource" "aramakisai_com" {
   depends_on = [cloudflare_record.google_site_verification]
 }
 
+# 所有者でない主体は上の確認リソースを読めないため、CI の SA を所有者に加える
+resource "google_site_verification_owner" "terraform_apply" {
+  provider        = google.siteverification
+  web_resource_id = google_site_verification_web_resource.aramakisai_com.id
+  email           = google_service_account.cms["terraform-apply"].email
+}
+
 # SPF (mail サブドメイン): mail.aramakisai.com 自体からの送信を許可
 resource "cloudflare_record" "spf_mail" {
   zone_id = local.tf_inputs.cloudflare_zone_id

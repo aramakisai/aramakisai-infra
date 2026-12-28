@@ -31,6 +31,8 @@ resource "google_project_service" "apis" {
     "sts.googleapis.com",
     "siteverification.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    # サービスアカウントでの課金アカウント参照は、SA のプロジェクトでの有効化が要る
+    "cloudbilling.googleapis.com",
   ])
 
   project            = google_project.cms.project_id
