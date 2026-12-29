@@ -291,6 +291,7 @@ resource "google_cloud_run_v2_service" "cms_prod" {
           CMS_JOBS_AUTORUN = "false"
           CMS_PUBLIC_URL   = "https://cms.aramakisai.com"
           CMS_CORS_ORIGINS = "https://aramakisai.com"
+          CMS_JOBS_INVOKER = google_service_account.cms["cms-prod-scheduler"].email
 
           CLOUDFLARE_ZONE_ID   = local.tf_inputs.cloudflare_zone_id
           SIGNAGE_NOTIFY_URL   = "https://aramakisai.com/api/signage/notify"

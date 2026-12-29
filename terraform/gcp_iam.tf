@@ -3,6 +3,7 @@ locals {
     "cms-prod-runtime",
     "cms-prod-migrator",
     "cms-prod-deployer",
+    "cms-prod-scheduler",
     "cms-staging-runtime",
     "cms-staging-migrator",
     "cms-staging-deployer",

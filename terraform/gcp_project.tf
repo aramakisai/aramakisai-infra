@@ -33,6 +33,7 @@ resource "google_project_service" "apis" {
     "cloudresourcemanager.googleapis.com",
     # サービスアカウントでの課金アカウント参照は、SA のプロジェクトでの有効化が要る
     "cloudbilling.googleapis.com",
+    "cloudscheduler.googleapis.com",
   ])
 
   project            = google_project.cms.project_id
