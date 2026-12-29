@@ -85,7 +85,6 @@ resource "google_cloud_run_v2_service" "cms_staging" {
           DB_USER          = trimsuffix(google_service_account.cms["cms-staging-runtime"].email, ".gserviceaccount.com")
           DB_POOL_MAX      = "5"
           NODE_ENV         = "production"
-          CMS_JOBS_AUTORUN = "false"
           CMS_PUBLIC_URL   = "https://cms-dev.aramakisai.com"
           CMS_CORS_ORIGINS = "https://cms-dev.aramakisai.com"
 
@@ -288,7 +287,6 @@ resource "google_cloud_run_v2_service" "cms_prod" {
           DB_USER          = trimsuffix(google_service_account.cms["cms-prod-runtime"].email, ".gserviceaccount.com")
           DB_POOL_MAX      = "5"
           NODE_ENV         = "production"
-          CMS_JOBS_AUTORUN = "false"
           CMS_PUBLIC_URL   = "https://cms.aramakisai.com"
           CMS_CORS_ORIGINS = "https://aramakisai.com"
           CMS_JOBS_INVOKER = google_service_account.cms["cms-prod-scheduler"].email
