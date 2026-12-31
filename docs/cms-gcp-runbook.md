@@ -57,8 +57,6 @@ Infisical の終了とともに参照されなくなる。
 - `payload` が空である(下記「`payload` を空にする」の確認で `\dt public.*` が 0 行)。
 - 手元の作業ディレクトリ(ホーム外の一時ディレクトリ)を作ってある: `work="$(mktemp -d)"`。本番の dump とハッシュの控えはここにだけ置く。
 
-他 spec の完了は待たない。Cloud Run の CMS はジョブを実行しない(`CMS_JOBS_AUTORUN=false`)ため、cms-jobs-cloud-run が入るまで、招待メールの送信と画像のエッジキャッシュの purge はキューに残る。その間に差し替え・削除・非公開化した画像は、エッジに最長 30 日残りうる。
-
 ### 手順
 
 0. 旧 CMS の応答ハッシュを取る。移行前から存在する media の ID を数件選び、下記「media のハッシュの取得」で `"$work/media-hash-old.txt"` に保存する(手順 1 で旧 CMS を止める前に行う)。
