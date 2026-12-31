@@ -355,9 +355,12 @@ GIT_SYNC_RC=1
 assert_eq "電源投入のみの経路は git 同期も要求しない (Ansible を流さない)" \
   "rc=0 refresh_kubeconfig poweron_node wait_tailscale_registered wait_k3s_ready ${TAIL}" "$(run_main)"
 GIT_SYNC_RC=0
-DR_TARGET_NODE=prod-node-2
+# terraform 定義済みノードは prod-node-1 だけなので、対象を変えず inventory 側の init ホストを差し替えて検証する
+OTHER_INV=$(mktemp)
+sed 's/prod-node-1:$/prod-node-9:/' "${DR_ANSIBLE_INVENTORY}" >"${OTHER_INV}"
+SAVED_INV="${DR_ANSIBLE_INVENTORY}"; DR_ANSIBLE_INVENTORY="${OTHER_INV}"
 assert_eq "cluster-init ホスト以外は自動復旧しない" "rc=1 refresh_kubeconfig " "$(run_main)"
-DR_TARGET_NODE=prod-node-1
+DR_ANSIBLE_INVENTORY="${SAVED_INV}"; rm -f "${OTHER_INV}"
 set_world absent "${OFFLINE}" 1 1; STATE_RC=1
 assert_eq "TFC state と不整合 -> 停止" "rc=1 refresh_kubeconfig " "$(run_main)"
 
