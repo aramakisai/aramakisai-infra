@@ -89,8 +89,8 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 - 手順は [docs/cms-gcp-runbook.md](../../docs/cms-gcp-runbook.md) (ロールバック・手元接続・ステージング更新)
 
 ### CMS のジョブ実行
-- Payload のジョブ(招待メール送信等)の取得には排他がなく、autoRun が全インスタンスで発火すると同じジョブが重複実行される。`cms-prod`・`cms-staging` は env `CMS_JOBS_AUTORUN=false` で autoRun を止めている (CMS 側は `'false'` のときだけ止める実装)
-- ジョブを実行する経路は現状ない。ジョブの実行と Cloud Scheduler は aramakisai-web の spec `cms-jobs-cloud-run` が扱う。それまで招待メールの送信と画像のエッジキャッシュの purge はキューに残る
+- Payload のジョブ(招待メール送信・画像のエッジキャッシュ purge)は、キューに入れたリクエストの処理内と、Cloud Scheduler の `cms-prod-run-jobs` (毎分) が呼ぶ `POST /api/jobs/run` で実行する
+- Scheduler があるのは `cms-prod` だけ(定義は `terraform/gcp_scheduler.tf`)。`cms-prod-scheduler` SA の OIDC トークンを付けて呼び、CMS は env `CMS_JOBS_INVOKER` の SA だけを受け付ける
 
 ### 旧 CMS の DB (K3s)
 - 本番 CMS (Payload) は Cloud Run の `cms-prod` で動く。K3s には CMS 本体 (Deployment・Service・Job) を置かない

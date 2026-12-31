@@ -21,6 +21,7 @@ gcp_project.tf       ← GCP プロジェクトの API 有効化 (CMS の基盤)
 gcp_run.tf           ← CMS の Cloud Run サービス (`cms-prod`・`cms-staging`)・migrate ジョブ・ドメインマッピング
 gcp_sql.tf           ← CMS の Cloud SQL インスタンスとデータベース・IAM DB ユーザー
 gcp_secrets.tf       ← Secret Manager のシークレットと読み取り主体の正本
+gcp_scheduler.tf     ← CMS のジョブ実行の入口を毎分呼ぶ Cloud Scheduler ジョブ
 gcp_iam.tf / gcp_wif.tf ← CMS のサービスアカウントと、GitHub Actions 向け Workload Identity 連携
 gcp_tf_inputs.tf     ← Secret Manager から読む Terraform の入力
 cloudflare_r2.tf     ← R2 バケット (CMS のメディア・DB エクスポート ほか)
