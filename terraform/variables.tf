@@ -231,3 +231,9 @@ variable "cms_prod_migrate_image" {
   type        = string
   default     = "ghcr.io/aramakisai/aramakisai-cms-migrate@sha256:64e82c44208cb927e4abd45ef408f8e72c44fa3c4ef6cd2ecae60f022da83d3e"
 }
+
+variable "signage_google_account" {
+  description = "サイネージ端末が Cloudflare Access にログインする専用 Google アカウント (委員全員のグループには入れない)"
+  type        = string
+  default     = "signage@aramakisai.com"
+}

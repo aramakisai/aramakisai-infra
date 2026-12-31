@@ -26,6 +26,17 @@ resource "cloudflare_zero_trust_access_identity_provider" "zitadel" {
   }
 }
 
+resource "cloudflare_zero_trust_access_identity_provider" "google" {
+  account_id = local.tf_inputs.cloudflare_account_id
+  name       = "Google"
+  type       = "google"
+
+  config {
+    client_id     = local.tf_inputs.access_google_client_id
+    client_secret = local.tf_inputs.access_google_client_secret
+  }
+}
+
 # ============================================================
 # Cloudflare Access Applications
 #
@@ -161,7 +172,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_2025_wp_admin" {
   }
 
   auto_redirect_to_identity = true
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.google.id]
 }
 
 # ============================================================
@@ -175,7 +186,10 @@ locals {
     aramakisai_web_dev_workers_dev = cloudflare_zero_trust_access_application.aramakisai_web_dev_workers_dev.id
     cms_dev                        = cloudflare_zero_trust_access_application.cms_dev.id
     aramakisai_signage             = cloudflare_zero_trust_access_application.aramakisai_signage.id
-    aramakisai_2025_wp_admin       = cloudflare_zero_trust_access_application.aramakisai_2025_wp_admin.id
+  }
+
+  access_google_applications = {
+    aramakisai_2025_wp_admin = cloudflare_zero_trust_access_application.aramakisai_2025_wp_admin.id
   }
 }
 
@@ -190,6 +204,47 @@ resource "cloudflare_zero_trust_access_policy" "allow_zitadel" {
 
   include {
     login_method = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  }
+}
+
+# Google でログインし、かつ External Evaluation (本番 CMS が委員全員のグループの直接メンバーか判定) が true の人だけを通す。
+# include は OR、require は AND のため、login_method を include、判定を require に置く
+resource "cloudflare_zero_trust_access_policy" "allow_google" {
+  for_each = local.access_google_applications
+
+  account_id     = local.tf_inputs.cloudflare_account_id
+  application_id = each.value
+  name           = "Allow via Google"
+  precedence     = 1
+  decision       = "allow"
+
+  include {
+    login_method = [cloudflare_zero_trust_access_identity_provider.google.id]
+  }
+
+  require {
+    external_evaluation {
+      evaluate_url = "https://cms.aramakisai.com/api/access/evaluate"
+      keys_url     = "https://cms.aramakisai.com/api/access/keys"
+    }
+  }
+}
+
+# サイネージ端末の専用アカウントは委員全員のグループに入れないため External Evaluation を通らない。
+# 人間向けの allow_google とは別の allow として OR で併用する
+resource "cloudflare_zero_trust_access_policy" "allow_signage_account" {
+  account_id     = local.tf_inputs.cloudflare_account_id
+  application_id = cloudflare_zero_trust_access_application.aramakisai_signage.id
+  name           = "Allow Signage Account"
+  precedence     = 2
+  decision       = "allow"
+
+  include {
+    email = [var.signage_google_account]
+  }
+
+  require {
+    login_method = [cloudflare_zero_trust_access_identity_provider.google.id]
   }
 }
 

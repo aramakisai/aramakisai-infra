@@ -26,7 +26,7 @@ CMS と Cloudflare Access のログインは Google を IdP とする。所属�
 
 ### サイネージ端末用アカウント
 
-- 専用の Google アカウントを 1 つ作る (個人のアカウントを流用しない)
+- 専用の Google アカウント `signage@aramakisai.com` を作る (個人のアカウントを流用しない。Terraform の変数 `signage_google_account` の既定値と一致させる)
 - 委員全員のグループには入れない。Access のサイネージ用ポリシーが、このメールアドレスだけを許可する
 - 認証情報は運用者の共有パスワードマネージャに保管する
 
