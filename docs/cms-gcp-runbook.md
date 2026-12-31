@@ -240,14 +240,14 @@ COMMIT;
 
 ### アカウントを作成する
 
-作成後に本人が Google ログインできる状態になれば、ログイン時に外部 IdP の ID(`authentik_sub` 等)が設定される。`NOT NULL` で既定値の無い列が `\d users` にあれば、その列も指定する。
+作成後に本人が Google ログインできる状態になれば、ログイン時に Google のユーザー ID(`google_sub`)が設定される。`NOT NULL` で既定値の無い列が `\d users` にあれば、その列も指定する。
 
 ```sql
 BEGIN;
 SELECT id, email, role FROM users WHERE lower(email) = lower('<メールアドレス>');  -- 0 行であること
 INSERT INTO users (email, role, created_at, updated_at)
 VALUES ('<メールアドレス>', '<executive|student_exhibitor>', now(), now());
-SELECT id, email, role, authentik_sub FROM users WHERE lower(email) = lower('<メールアドレス>');  -- 1 行で authentik_sub が NULL
+SELECT id, email, role, google_sub FROM users WHERE lower(email) = lower('<メールアドレス>');  -- 1 行で google_sub が NULL
 COMMIT;
 ```
 
