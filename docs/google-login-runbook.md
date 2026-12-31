@@ -5,9 +5,9 @@ CMS と Cloudflare Access のログインは Google を IdP とする。所属�
 ## 全体の順序
 
 1. 本文書の手作業 (管理コンソール・Google Cloud コンソール) を行う
-2. `terraform apply -target` で Secret Manager のシークレット (器) を作る (`prod_GOOGLE_CLIENT_ID`、`prod_GOOGLE_CLIENT_SECRET`、`tf_TF_VAR_access_google_client_id`、`tf_TF_VAR_access_google_client_secret`)
+2. Terraform の変更を main にマージし、自動 apply で Secret Manager のシークレット (器) を作る (`prod_GOOGLE_CLIENT_ID`、`prod_GOOGLE_CLIENT_SECRET`、`tf_TF_VAR_access_google_client_id`、`tf_TF_VAR_access_google_client_secret`)
 3. 4 つのシークレットに値を手で登録する
-4. 通常の plan・apply を行う。`tf_TF_VAR_access_google_client_*` は Terraform が読むだけで、値が無いと plan が 404 で失敗する
+4. Access の Terraform (IdP とポリシー) を適用する。`tf_TF_VAR_access_google_client_*` は Terraform が読むだけで、値が無いと plan が 404 で失敗するため、登録後に行う
 
 ## 管理コンソール
 
@@ -21,7 +21,7 @@ CMS と Cloudflare Access のログインは Google を IdP とする。所属�
 ### Groups Reader の割り当て
 
 - 管理コンソールの「アカウント」→「管理者ロール」→ Groups Reader →「管理者の割り当て」で、サービスアカウント `cms-prod-runtime@<GCP プロジェクト ID>.iam.gserviceaccount.com` を割り当てる
-- 管理者ロールの範囲指定は組織部門単位で、特定のグループには限定できない。Groups Reader 以外のロールは割り当てない
+- Groups Reader の権限範囲は、すべてのグループ・セキュリティグループのみ・セキュリティグループ以外のみ、のどれかで、特定のグループには限定できない (<https://knowledge.workspace.google.com/admin/users/prebuilt-administrator-roles>)。`committee@aramakisai.com` はセキュリティグループにしないため、「セキュリティグループ以外のみ」を選べる。Groups Reader 以外のロールは割り当てない
 - 割り当てから反映まで数分は Directory API が 403 を返す。その間は CMS のログインが「時間をおいて再度お試しください」になる
 
 ### サイネージ端末用アカウント
@@ -34,8 +34,8 @@ CMS と Cloudflare Access のログインは Google を IdP とする。所属�
 
 ### OAuth 同意画面
 
-- ユーザーの種類は External、公開ステータスは In production にする (Testing のままだとリフレッシュ可能期間とテストユーザー数に制限がかかる)
-- スコープは `openid`・`email`・`profile` だけにする。これらは機密性の高いスコープに当たらず、審査は要らない
+- ユーザーの種類は External、公開ステータスは In production にする
+- スコープは `openid`・`email`・`profile` だけにする。非機密スコープだけを使うアプリは、アプリの確認 (verification) の完了が必須ではない (<https://support.google.com/cloud/answer/13463073>)。アプリ名・ロゴを同意画面に出す場合だけブランド確認が要る。Google Cloud コンソールの同意画面で、3 つのスコープが非機密と表示されることを確かめる
 
 ### OAuth クライアント (2 つ)
 
