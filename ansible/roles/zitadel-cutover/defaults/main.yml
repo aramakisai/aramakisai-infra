@@ -48,6 +48,6 @@ zitadel_cutover_invite_csv: "{{ role_path }}/files/invite-migration-poc-users.cs
 zitadel_cutover_invite_script: "{{ role_path }}/../../../scripts/zitadel-invite-migration.py"
 
 # true時のみ--send-emailを付与し招待メールを実送信する(既定false、returnCodeモード)。
-# prodで実送信する場合はZitadel自身のSMTP設定(ansible/playbooks/zitadel-smtp.yml)が
+# prodで実送信する場合はZitadel自身のSMTP設定が
 # 投入済みであることが前提。
 zitadel_cutover_invite_send_email: "{{ lookup('env', 'ZITADEL_CUTOVER_SEND_EMAIL') | default(false, true) | bool }}"
