@@ -93,25 +93,6 @@ spec:
             # (task5.2でk3d実機確認済み、regexはZitadelのclient_idが18桁数値である前提)
             - name: SSO_AUDIENCE_TRUSTED
               value: '^\d{18}$'
-            - name: SMTP_HOST
-              value: "mail.aramakisai.com"
-            - name: SMTP_PORT
-              value: "587"
-            - name: SMTP_SECURITY
-              value: "starttls"
-            # フルアドレス必須: DOVECOT_PASS_FILTER は mail=%u で検索するため、
-            # ドメイン無し "noreply" では mail=noreply にマッチせず unknown user になる
-            # (Dovecot の auth_username_format によるドメイン補完は commit bae2c4c で
-            # OAuth2 フルメールログイン対応のため撤去済み)。
-            - name: SMTP_USERNAME
-              value: "noreply@aramakisai.com" # confidential:allow
-            - name: SMTP_FROM
-              value: "noreply@aramakisai.com" # confidential:allow
-            - name: SMTP_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: vaultwarden-secrets
-                  key: SMTP_PASSWORD
           volumeMounts:
             - name: data
               mountPath: /data
