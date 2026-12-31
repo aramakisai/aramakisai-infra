@@ -178,7 +178,7 @@
   - _Boundary: MailDnsRecords, CmsProdSmtpWiring_
   - _Requirements: 4.4, 5.1, 5.2, 5.4_
 
-- [ ] 9.3 (P) DR スクリプトとテストからメールの処理を削除する
+- [x] 9.3 (P) DR スクリプトとテストからメールの処理を削除する
   - `dr-trigger.sh` の監視対象から webmail を外す(外さないと webmail の撤去で障害と誤判定する)
   - `recovery.sh` から webmail の確認、`MAIL_DNS_ADDRS`・`update_mail_dns`・`repair_mail_tls` を削除する(9.2 で消すリソースを `-target` に持つため同じ PR で消す)
   - `dr-k3d-fullstack.sh` の mailserver のリストア手順、`dr-local-test.sh` の mailserver の確認を削除する
