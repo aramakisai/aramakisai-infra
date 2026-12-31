@@ -10,7 +10,7 @@
 - 自動化の対象は **クラスター唯一のノード (prod-node-1) を喪失した単一ノード構成** のみ。他に Hetzner サーバーが残っている構成 (ノード追加期間中など) や prod-node-1 以外が対象の場合は、etcd 分断を避けるため停止し、手動手順に委ねる。
 
 **目標復旧時間 (RTO)**: 30 分 (承認待ちを除く)
-**目標復旧時点 (RPO)**: Authentik = 直前まで（CNPG WAL 連続アーカイブ）、Zitadel / Directus DB = 直前まで（同左）、Docker Mailserver = 最大 6 時間（VolSync スナップショット間隔）
+**目標復旧時点 (RPO)**: Authentik = 直前まで（CNPG WAL 連続アーカイブ）、Zitadel / Directus DB = 直前まで（同左）、Docker Mailserver = バックアップなし（復元しない）
 
 ---
 
@@ -84,7 +84,7 @@ Actions の実行画面で team `infra` のメンバー (起動者本人でも�
 2. 他に Hetzner サーバー (role=server) が残っている、対象が cluster-init ホストでない、
    Ansible を流す経路で HEAD が origin/main と一致しない・未コミット変更がある・冪等化済み playbook
    (ansible/playbooks/tasks/ensure_secret.yml) が無い、
-   サーバー再作成の経路でメールの ReplicationSource が `spec.paused: true` でない、のいずれかなら破壊的操作の前に停止
+   のいずれかなら破壊的操作の前に停止
    (checkout は承認後の main を使う)
 3. サーバー状態で分岐
      不在: plan 作成 (-target=対象サーバーのみ, auto-apply 無効)
@@ -109,13 +109,13 @@ Actions の実行画面で team `infra` のメンバー (起動者本人でも�
 実行中の run は apply の前に異常終了しても、未 apply の TFC run を discard してワークスペースのロックを残さない。
 ワークフローのジョブ上限は各段階の最大待機の合計 (TFC run 2 回分を含む145分) より長い165分。
 
-メールデータのリストアは自動化していない。ノード再作成後の `mailserver-data` は空の PVC で始まる。手順は「手動フォールバック」を参照。
+メールデータはバックアップしていないため復元しない。ノード再作成後の `mailserver-data` は空の PVC で始まる。
 
 CNPG は Hetzner Object Storage から WAL リストアされる (Authentik / Directus は `bootstrap.recovery`、Zitadel も同様)。
 
 ### 途中で失敗した場合
 
-Issue の進捗記録で失敗した段階と TFC run ID を確認する。原因を取り除いたら再度ワークフローを起動する。サーバーが既に作成されている場合、生存確認ゲートが Hetzner の running で停止するため、状態を確認した上で `force=true` で再実行する (各段階は再実行しても安全な作りで、Ansible は対象ノードのみ、メールのリストアは未リストアの PVC のみ)。
+Issue の進捗記録で失敗した段階と TFC run ID を確認する。原因を取り除いたら再度ワークフローを起動する。サーバーが既に作成されている場合、生存確認ゲートが Hetzner の running で停止するため、状態を確認した上で `force=true` で再実行する (各段階は再実行しても安全な作りで、Ansible は対象ノードのみ)。
 
 ---
 
@@ -163,7 +163,7 @@ dig mail.aramakisai.com AAAA
 
 | 事象 | 理由 | 対処 |
 |------|------|------|
-| 再作成後の mailserver が空の PVC で起動する | メールのリストアは自動化していない | 「手動フォールバック」のメールリストアを人が判断して実施 |
+| 再作成後の mailserver が空の PVC で起動する | メールデータはバックアップしていない | 対処なし (空で運用を続ける) |
 | infisical-auth / Deploy Key が空 | ArgoCD sync タイミング問題 | **自動修復済み** (recovery.sh) |
 | mailserver TLS (`mail-tls`) がない | cert-manager sync タイミング問題 | **自動修復済み** (recovery.sh) |
 | `tailscale_tailnet_key.k3s_nodes` の置換が plan に出る | auth key は expiry 1時間の設計 | plan 検査で許可済み |
@@ -234,85 +234,9 @@ kubectl --context aramakisai-prod \
 '
 ```
 
-### ステップ 6: mailserver のリストア (人が判断して実施、コミットだけで完結)
+### ステップ 6: mailserver のデータ
 
-自動化していない。稼働中の PVC には書き込まない。**新名の PVC** にリストアしてから StatefulSet の参照を切り替える。
-クラスタへの直接操作 (scale / patch / Application の sync 停止) は不要で、すべて Git のコミットと ArgoCD の sync で進める。
-`mailserver` Application は `automated.selfHeal` のため、`kubectl scale` や稼働中 PVC への直接リストアは使わない。
-
-雛形: `docs/templates/mailserver-restore.yaml` (PVC + ReplicationDestination。ArgoCD の対象パス外)。
-mailserver の PVC 名は `gitops/manifests/prod/mailserver/` の3か所 (`pvc.yaml` の名前、`statefulset.yaml` の `claimName`、
-`replication-source.yaml` の `sourcePVC`) で参照されている。以降、現在の名前を `<旧>`、新しい名前を
-`mailserver-data-<YYYYMMDD>` (`<新>`) と書く。
-
-**事前 (DR の新クラスターでは必須): ReplicationSource を paused にしておく**
-
-新クラスターでは GitOps が空の PVC を作り、`mailserver-backup` (ReplicationSource) が同じ restic リポジトリへ
-最初のバックアップを取る。VolSync 0.9.1 のソース (`controllers/statemachine/machine.go`) では、一度も同期していない
-ReplicationSource は schedule を待たず **作成直後に同期を開始する**。これにより (a) 最新のスナップショットが空になり、
-(b) 保持ポリシー (hourly 12 / daily 7、prune 7日) で障害前のスナップショットが時間とともに消える。
-
-- `spec.paused: true` の ReplicationSource は backup Job の parallelism が 0 になり、スナップショットを作らず prune もしない。
-- GitOps 上で「DR のときだけ paused」にする仕組みは作れないため、手順で担保する。**`dr-recovery` を起動する前に**
-  `replication-source.yaml` へ `spec.paused: true` を入れたコミットを main に入れる。`recovery.sh` は新規作成の経路でこれを検査し、
-  無ければ破壊的操作の前に停止する。
-- paused の間は mailserver のバックアップが取られず、バックアップ監視 (Healthchecks.io) は猶予後にアラートする (想定内)。
-- 切替が済んだら手順6で `paused: true` を外す。外した直後に初回の同期が (schedule を待たず) 始まり、リストア済みのデータをバックアップする。
-
-**通常時 (クラスターが健在な部分リストア) も `restoreAsOf` を指定する**。最新のスナップショットに破損した状態が含まれうるため、
-戻したい時点より前で最新のものを選ぶ。
-
-**手順 (各行が1コミット、sync 後に確認してから次へ)**
-
-0. (DR のみ) 上記の `paused: true` のコミットを、`dr-recovery` の起動前に main へ入れる。
-1. **PVC と RD を追加**: 雛形の PVC (`<新>`、annotation `volume.kubernetes.io/selected-node: prod-node-1` を維持) と
-   ReplicationDestination (`destinationPVC: <新>`、`trigger.manual` に過去に使っていない一意の値、`restic.restoreAsOf` に
-   **障害発生時刻**) を `gitops/manifests/prod/mailserver/` に追加してコミットする。StatefulSet は変更しないため
-   sync-wave の指定は不要。`selected-node` は mailserver の `nodeSelector` (`prod-node-1`) と一致させ、mover が別ノードに載って
-   PV が固定されるのを防ぐ。RD に `Prune=false` は付けない (手順3で prune により削除するため)。稼働中の mailserver と `<旧>` には触れない。
-2. **完了を確認**: RD の `status.lastManualSync` が `spec.trigger.manual` と一致し、`status.latestMoverStatus.result` が
-   `Successful` になるまで待つ (`make kubectl ARGS="get replicationdestination mailserver-restore -n prod -o yaml"`、読み取りのみ)。
-   復元されたスナップショットが `restoreAsOf` 以前のものか、mover Pod (名前に `volsync-dst-mailserver-restore` を含む) のログで確認する。
-   Failed の場合は原因 (restic リポジトリの Secret、`privileged-movers` annotation) を直して `trigger.manual` を新しい値に変えてコミットする。
-3. **RD を削除するコミット**: リストア完了後、StatefulSet を切り替える前に RD を削除する。理由: RD が残っている間に
-   RD が再作成される (手動削除と selfHeal、Replace 同期など) と `status.lastManualSync` が失われ、同じ `trigger.manual` でも
-   未実行とみなされて再リストアが走る。切替後に残すと、その再リストアが稼働中の PVC を上書きする。切替前なら
-   `<新>` は未使用なので影響しない。RD の削除は mover Job とキャッシュなど RD 自身の子リソースを消すだけで、
-   `destinationPVC` の PVC は RD の所有物ではないため残る (restic restore は上書きのみで、削除では何も実行されない)。
-4. **参照を切り替えるコミット**: `statefulset.yaml` の `claimName` と `replication-source.yaml` の `sourcePVC` を `<新>` にする
-   (DR では `paused: true` は維持)。`claimName` は Pod テンプレートの値で更新可能 (volumeClaimTemplates ではない)。
-   Pod が再作成され、`<新>` のデータで起動する。`<旧>` の PVC マニフェストは残す (prune されて消えないように)。
-5. **確認**: mailserver が Ready で、`doveadm user` と webmail でメールが見えること。
-6. (DR のみ) **`paused: true` を外すコミット**: 5 を確認してから外す。初回の同期がすぐ走り、次の ReplicationSource の実行成功を確認する。
-
-**ロールバック**: 手順4のコミットを revert して `claimName` / `sourcePVC` を `<旧>` に戻す。`<旧>` は削除していないため、
-切替前の状態で起動する。切替後に `<新>` が受信したメールは `<旧>` には無い。
-
-**旧 PVC の扱い**: 切替後も `<旧>` を残し、問題が無いと確認できてから (目安は1週間) 別コミットでマニフェストから外す。
-外すと prune で PVC が削除され、local-path の reclaimPolicy が Delete のため **データも消える (戻せない)**。
-削除前に人が確認する。切替の間に `<旧>` が受けたメールは `<新>` に入らないため、必要なら削除前に `<旧>` を別の Pod にマウントして
-`rsync -a` (`--delete` は付けない) で `<新>` にマージする。
-
-**DR (新クラスタ) の場合**: GitOps が現在の名前の PVC を空で作り、mailserver は空の PVC で起動する。復旧後に上記の手順1〜5を
-新しい名前で行う (空の PVC への切替までの間に受けたメールは `<旧>` 側に残り、削除しなければ失われない)。
-
-**名前の扱い**: PVC は改名できないため、リストアのたびに名前が変わる。`pvc.yaml` には現在使う PVC (切替後は `<新>`) だけを定義し、
-`<旧>` は上記の保持期間が終わったら外す。名前は日付付きのまま運用し、固定名 `mailserver-data` には戻さない。
-
-**検証済み範囲** (ローカル検証、本番では未実行):
-- `copyMethod: Direct` + `destinationPVC: <通常の PVC>` のリストアが成功し、sha256 一致、uid/gid 5000、mode 700 が保持された。
-- VolSync 0.9.1 + local-path では volume populator (PVC の `dataSourceRef` → RD) は使えない。`Direct` は latestImage が PVC 種別で
-  populator 非対応、`Snapshot` は local-path が非 CSI で snapshot 不可。どちらもエラーにならず空の PVC が bind される。
-- 本番の mailserver バックアップは、namespace `prod` の `volsync.backube/privileged-movers: "true"` により稼働している。
-
-**未検証範囲**:
-- 本番クラスタでの手順全体 (コミットから sync、切替まで)。
-- RD 削除が PVC に影響しないこと、削除で再リストアが走らないことは、VolSync の所有関係と挙動の説明に基づく (実測していない)。
-- `ReplicationSource` の `sourcePVC` 変更が既存の RS に適用でき、バックアップが連続すること。
-- 新 PVC に `volume.kubernetes.io/selected-node` を事前に付けると local-path が consumer 無しで指定ノードに PV を作ること (mover Pod と mailserver Pod が同じノードに載ること)。
-- `restoreAsOf` の指定が実際にそれ以前のスナップショットを選ぶこと (VolSync 0.9.1 の API 仕様に基づく、実測していない)。
-- `paused: true` の ReplicationSource が backup Job を作っても実行せず、`paused` を外すと初回同期が始まること (ソースの読解に基づく、実測していない)。
-- `<旧>` と `<新>` の同時存在時のディスク容量。
+メールデータのバックアップは取っていない。ノード再作成後の `mailserver-data` は空の PVC で始まり、旧データは復元できない。
 
 ---
 

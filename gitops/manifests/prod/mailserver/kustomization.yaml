@@ -8,7 +8,6 @@ resources:
   - dkim-external-secret.yaml
   - dovecot-lua-auth-external-secret.yaml
   - dovecot-oauth2-external-secret.yaml
-  - healthchecks-external-secret.yaml
   - noreply-smtp-external-secret.yaml
   - pvc.yaml
   - service.yaml
