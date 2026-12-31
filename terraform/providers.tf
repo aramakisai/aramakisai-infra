@@ -34,6 +34,10 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.0"
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
     netdata = {
       source  = "netdata/netdata"
       version = "~> 0.6"
