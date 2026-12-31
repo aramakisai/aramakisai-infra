@@ -64,7 +64,7 @@
 
 - [ ] 4. PW: CMS が SMTP の設定を env から読むようにする
 
-- [ ] 4.1 (P) env から転送設定を作る処理と単体テストを追加する (aramakisai-web)
+- [x] 4.1 (P) env から転送設定を作る処理と単体テストを追加する (aramakisai-web)
   - `SMTP_HOST` が無ければ未設定として返し(コンソール出力のアダプタになる)、あれば `SMTP_PORT`・`SMTP_USER`・`SMTP_PASSWORD` を必須とし、欠落や正の整数でないポートは例外にする
   - 465 は暗黙の TLS、それ以外は STARTTLS を必須にし、TLS の検証名を指定しない。EHLO 名は `CMS_PUBLIC_URL` のホスト名
   - 接続の使い回し(1 本)、再キューの上限 2、各タイムアウト 10,000 ms を現行どおり持つ。認証情報をログに出さない
@@ -75,7 +75,7 @@
   - _Boundary: CmsSmtpTransport_
   - _Requirements: 2.2, 3.1_
 
-- [ ] 4.2 CMS の設定を新しい転送設定に置き換え、関連するテストと運用文書を直す (aramakisai-web)
+- [x] 4.2 CMS の設定を新しい転送設定に置き換え、関連するテストと運用文書を直す (aramakisai-web)
   - Payload の設定から接続先・ポート・認証ユーザー・TLS 検証名の直書きを外し、4.1 の結果を使う。差出人 `noreply@aramakisai.com`・差出人名「荒牧祭実行委員会広報部」は設定に直書きのまま残す
   - 招待の結合テストで、`NOREPLY_SMTP_PASSWORD` の設定を `SMTP_PORT`・`SMTP_USER`・`SMTP_PASSWORD` の設定に置き換える
   - 本番で `SMTP_HOST` が未設定なら招待を失敗として記録する既存の処理は変更しない
@@ -139,7 +139,7 @@
 
 - [ ] 8. P6 (1): Zitadel のメール関連リソースを削除する
 
-- [ ] 8.1 (P) Zitadel のメール関連リソースを冪等に削除するタスクと単独 playbook を作る
+- [x] 8.1 (P) Zitadel のメール関連リソースを冪等に削除するタスクと単独 playbook を作る
   - SMTP の Email Provider(description `aramakisai-noreply-smtp`、無効化してから削除。無効済みの 400 を許容)、human user `noreply@aramakisai.com`、machine user `dovecot-lua-auth`、OIDC アプリ `roundcube` を検索し、あれば削除し、無ければ何もしない
   - 最後に有効な Email Provider に該当が無いことを assert する(404 も成功として扱う)。`zitadel_admin_pat` が解決できなければ assert で止める
   - 削除対象の定義を vars に置き、SMTP 設定・noreply user・`roundcube` アプリ・`dovecot-lua-auth` の作成側の定義を消す
@@ -159,7 +159,7 @@
 
 - [ ] 9. P6 (2): DMS と付随物を撤去し、メール関連 DNS を最終形にする
 
-- [ ] 9.1 (P) DMS・Roundcube・autoconfig・nginx-ingress の GitOps 定義を削除する
+- [x] 9.1 (P) DMS・Roundcube・autoconfig・nginx-ingress の GitOps 定義を削除する
   - 4 つの Application とそのマニフェストのディレクトリを削除する(PVC は finalizer と `local-path` の `reclaimPolicy: Delete` により prune で消え、メールデータは移行せず破棄される)
   - Falco の docker-mailserver の除外条件を削除する(cert-manager・k3s の除外は残す)。ops-dashboard のポータルから Webmail のリンクを削除する
   - reloader・volsync の Application、cert-manager の ClusterIssuer、namespace の `privileged-movers` の、mailserver を理由にしたコメントを現状(Vaultwarden 等)に直す。値と部品自体は残す
@@ -168,7 +168,7 @@
   - _Boundary: DmsDecommission_
   - _Requirements: 4.3, 4.4_
 
-- [ ] 9.2 (P) DMS 向けの DNS・逆引き・ファイアウォール・Tunnel・監視と旧シークレットを Terraform から削除する
+- [x] 9.2 (P) DMS 向けの DNS・逆引き・ファイアウォール・Tunnel・監視と旧シークレットを Terraform から削除する
   - DNS: mail の A・AAAA、mail の SPF、`mail._domainkey`、webmail、autoconfig、autodiscover、SRV 4 件を削除し、SPF を `v=spf1 include:_spf.google.com -all` にする。MX・`google._domainkey`・DMARC・TLS-RPT は残す。コメントを現状(Workspace)に直す
   - 逆引き(`mail_ipv4`・`mail_ipv6`)を削除する
   - ファイアウォールのメール用ポート(25・587・465・143・993・443)の rule、Tunnel の webmail の ingress、UptimeRobot の `webmail`・`autoconfig`・`mail_tcp` を削除する
@@ -187,7 +187,7 @@
   - _Boundary: DmsDecommission_
   - _Requirements: 4.4_
 
-- [ ] 9.4 (P) 運用ドキュメントから DMS の記載を削除し、メールの構成を現状に直す
+- [x] 9.4 (P) 運用ドキュメントから DMS の記載を削除し、メールの構成を現状に直す
   - steering の tech.md・dr.md・structure.md のメールの構成・シークレット・DR の記載を更新する(5.1 で書いた「メール(Google Workspace)」の節は残す)
   - README の「デプロイされるサービス」から DMS・Roundcube を削除し、CLAUDE.md の mailserver データのリストアの記載を削除する
   - `docs/dr-runbook.md` の mailserver のリストア手順、`docs/idp-outage-runbook.md` の Roundcube の行、`docs/node-scaling-runbook.md` の mailserver の停止区間、`docs/ops-dashboard-runbook.md` の mailserver の PVC の記載を削除し、`docs/templates/mailserver-restore.yaml` を削除する
