@@ -11,6 +11,8 @@ data "google_secret_manager_secret_version" "tf_inputs" {
     "tailscale_acl_owner_email",
     "zitadel_cf_access_client_id",
     "zitadel_cf_access_client_secret",
+    "access_google_client_id",
+    "access_google_client_secret",
   ])
 
   project = var.gcp_project_id
@@ -18,7 +20,7 @@ data "google_secret_manager_secret_version" "tf_inputs" {
 }
 
 locals {
-  tf_input_sensitive_keys = ["cf_tunnel_secret", "cf_server_tunnel_secret", "tailscale_acl_owner_email", "zitadel_cf_access_client_id", "zitadel_cf_access_client_secret"]
+  tf_input_sensitive_keys = ["cf_tunnel_secret", "cf_server_tunnel_secret", "tailscale_acl_owner_email", "zitadel_cf_access_client_id", "zitadel_cf_access_client_secret", "access_google_client_id", "access_google_client_secret"]
 
   # 三項演算子は片方の分岐が sensitive だと結果全体を sensitive にするため、マップを分けてから merge する。
   # 非機密の値を sensitive にすると既存リソースに sensitive 化だけの差分が出る
