@@ -31,6 +31,8 @@ resource "google_project_service" "apis" {
     "sts.googleapis.com",
     "siteverification.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    # 委員全員のグループの所属判定 (Directory API members.get)
+    "admin.googleapis.com",
     # サービスアカウントでの課金アカウント参照は、SA のプロジェクトでの有効化が要る
     "cloudbilling.googleapis.com",
   ])
