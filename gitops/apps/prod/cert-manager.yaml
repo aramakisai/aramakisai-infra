@@ -3,7 +3,7 @@
 # wave: -1 — CRD (Certificate, ClusterIssuer 等) を他のアプリより先にインストール
 #
 # cert-manager が Let's Encrypt (DNS-01/Cloudflare) で証明書を取得し
-# K8s Secret に保存する。nginx-ingress が TLS 終端に使用する。
+# K8s Secret に保存する。
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
