@@ -286,7 +286,7 @@ assert_eq "対象ノードに --limit される" "1" "$(grep -c -- '--limit prod
 assert_eq "終了後に鍵ファイルが残らない" "gone" "$([[ -e "${KEY_PATH}" ]] && echo exists || echo gone)"
 
 echo ""
-echo "=== git_in_sync / mail_rs_paused ==="
+echo "=== git_in_sync ==="
 REAL_ROOT="${REPO_ROOT}"
 GITT="${WORK}/git"; mkdir -p "${GITT}"
 git init -q --bare --initial-branch=main "${GITT}/origin.git"
@@ -306,13 +306,7 @@ git -C "${GITT}/other" push -q origin HEAD:main 2>/dev/null
 git_in_sync >/dev/null 2>&1; assert_eq "main が進んで HEAD と不一致 -> 1" 1 $?
 git -C "${GITT}/work" remote set-url origin "${GITT}/missing.git"
 git_in_sync >/dev/null 2>&1; assert_eq "fetch 失敗 -> 2" 2 $?
-mkdir -p "${GITT}/work/gitops/manifests/prod/mailserver"
-printf 'spec:\n  paused: true\n' >"${GITT}/work/gitops/manifests/prod/mailserver/replication-source.yaml"
-mail_rs_paused; assert_eq "paused: true -> 0" 0 $?
-printf 'spec:\n  sourcePVC: x\n' >"${GITT}/work/gitops/manifests/prod/mailserver/replication-source.yaml"
-mail_rs_paused; assert_eq "paused 無し -> 1" 1 $?
 REPO_ROOT="${REAL_ROOT}"
-mail_rs_paused; assert_eq "リポジトリ現状の replication-source.yaml は paused でない (通常時は常に同期)" 1 $?
 
 echo ""
 echo "=== bootstrap Secret 修復は ESO 用認証情報から作る ==="
@@ -346,9 +340,7 @@ hcloud_peer_servers() { echo "${PEERS}"; }
 ansible_ready() { return "${ANSIBLE_READY_RC}"; }
 ANSIBLE_READY_RC=0
 git_in_sync() { return "${GIT_SYNC_RC}"; }
-mail_rs_paused() { return "${MAIL_PAUSED_RC}"; }
 GIT_SYNC_RC=0
-MAIL_PAUSED_RC=0
 export DR_TARGET_NODE=prod-node-1 K3S_TOKEN=x ARGOCD_GITHUB_DEPLOY_KEY=x CLOUDFLARE_TUNNEL_TOKEN=x CLOUDFLARE_TUNNEL_ID=x
 export INFISICAL_CLIENT_ID=x INFISICAL_CLIENT_SECRET=x INFISICAL_PROJECT_ID=x HCLOUD_TOKEN=x
 export TAILSCALE_OAUTH_CLIENT_ID=x TAILSCALE_OAUTH_CLIENT_SECRET=x TAILSCALE_TAILNET=x TFC_API_TOKEN=x TFC_WORKSPACE_ID=x
@@ -383,15 +375,11 @@ assert_eq "HEAD が origin/main と不一致 -> 破壊的操作の前に停止" 
 GIT_SYNC_RC=2
 assert_eq "git fetch 失敗 -> 停止" "rc=1 refresh_kubeconfig " "$(run_main)"
 GIT_SYNC_RC=0
-MAIL_PAUSED_RC=1
-assert_eq "再作成の経路で mail RS が paused でない -> 停止" "rc=1 refresh_kubeconfig " "$(run_main)"
 set_world off "${OFFLINE}" 1 1
-assert_eq "電源投入のみの経路は mail RS の paused を要求しない" \
-  "rc=0 refresh_kubeconfig poweron_node wait_tailscale_registered wait_k3s_ready ${TAIL}" "$(run_main)"
 GIT_SYNC_RC=1
 assert_eq "電源投入のみの経路は git 同期も要求しない (Ansible を流さない)" \
   "rc=0 refresh_kubeconfig poweron_node wait_tailscale_registered wait_k3s_ready ${TAIL}" "$(run_main)"
-GIT_SYNC_RC=0; MAIL_PAUSED_RC=0
+GIT_SYNC_RC=0
 DR_TARGET_NODE=prod-node-2
 assert_eq "cluster-init ホスト以外は自動復旧しない" "rc=1 refresh_kubeconfig " "$(run_main)"
 DR_TARGET_NODE=prod-node-1

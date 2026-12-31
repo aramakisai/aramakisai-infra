@@ -18,7 +18,6 @@
 #
 # Ansible を流す経路は冪等化済みの playbook (ansible/playbooks/tasks/ensure_secret.yml) と、
 # HEAD が origin/main と一致し未コミット変更が無いことが前提。満たさなければ破壊的操作の前に停止する。
-# サーバーを作り直す経路は、メールの ReplicationSource が spec.paused: true であることも前提とする。
 #
 # kube-apiserver へは GitHub Actions OIDC (kube-oidc.sh) で認証する。kubeconfig は開始時と、
 # クラスター再作成で CA が変わる bootstrap 後の 2 回生成する。
@@ -441,13 +440,6 @@ git_in_sync() {
   [[ -z "$(git -C "${REPO_ROOT}" status --porcelain)" ]]
 }
 
-# 新クラスターでは空の mailserver-data を sourcePVC とする ReplicationSource が最初に同期し、
-# 同じ restic リポジトリの最新スナップショットが空になり、保持ポリシーの prune で障害前のものも消える。
-# 作成直後に backup Job が走らないよう、DR の前にコミットで spec.paused: true にしておく必要がある。
-mail_rs_paused() {
-  grep -qE '^[[:space:]]+paused:[[:space:]]*true' "${REPO_ROOT}/gitops/manifests/prod/mailserver/replication-source.yaml"
-}
-
 # 冪等化済みの playbook でないと、再作成後の bootstrap が稼働中 Secret の空上書きや
 # 入力不足のまま進みうる。破壊的操作の前に存在で検知する。
 ansible_ready() {
@@ -622,7 +614,7 @@ repair_mail_tls() {
 
   if [[ -z "$(kubectl_r get secret mail-tls -n prod --ignore-not-found 2>/dev/null)" ]]; then
     record "mail-tls が無く mailserver が ${stuck}s 停止しているため certificate 関連を apply します"
-    for f in certificate external-secret restic-external-secret; do
+    for f in certificate external-secret; do
       kubectl_r apply -f "${REPO_ROOT}/gitops/manifests/prod/mailserver/${f}.yaml"
     done
   fi
@@ -695,10 +687,6 @@ main() {
       [[ "${sync_rc}" == "0" ]] \
         || die "リポジトリが origin/main と一致しない、または未コミットの変更があります (rc=${sync_rc})。最新の main でワークフローを起動し直してください"
       ansible_ready || die "冪等化済みの k3s-bootstrap.yml (ansible/playbooks/tasks/ensure_secret.yml) がありません。Ansible を流す経路は停止します"
-    fi
-
-    if [[ "${status}" == "absent" ]]; then
-      mail_rs_paused || die "gitops/manifests/prod/mailserver/replication-source.yaml が spec.paused: true ではありません。新クラスターの最初のバックアップで restic の最新・過去スナップショットを失わないよう、先に paused: true をコミットしてから起動し直してください (docs/dr-runbook.md)"
     fi
 
     case "${status}" in
