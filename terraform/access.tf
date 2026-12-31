@@ -70,7 +70,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_web_workers_dev"
   }
 
   auto_redirect_to_identity = true
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.google.id]
 }
 
 resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev" {
@@ -81,7 +81,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev" {
   session_duration = "24h"
 
   auto_redirect_to_identity = true
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.google.id]
 }
 
 resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev_workers_dev" {
@@ -92,7 +92,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_web_dev_workers_
   session_duration = "24h"
 
   auto_redirect_to_identity = true
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.google.id]
 }
 
 # ステージング CMS。Cloud Run のドメインマッピングには Cloudflare を経由しない到達経路があるため、
@@ -105,7 +105,7 @@ resource "cloudflare_zero_trust_access_application" "cms_dev" {
   session_duration = "24h"
 
   auto_redirect_to_identity = true
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.google.id]
 }
 
 # サイネージの画面とAPIを認証済みの端末に限る。外部の要求をWorkerの前で止め、
@@ -130,7 +130,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_signage" {
   }
 
   auto_redirect_to_identity = true
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.google.id]
 }
 
 # 当日監視の collector がサイネージハブの接続数 (/api/signage/stats) を読むための専用アプリ。
@@ -180,30 +180,13 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_2025_wp_admin" {
 # ============================================================
 
 locals {
-  access_applications = {
+  access_google_applications = {
     aramakisai_web_workers_dev     = cloudflare_zero_trust_access_application.aramakisai_web_workers_dev.id
     aramakisai_web_dev             = cloudflare_zero_trust_access_application.aramakisai_web_dev.id
     aramakisai_web_dev_workers_dev = cloudflare_zero_trust_access_application.aramakisai_web_dev_workers_dev.id
     cms_dev                        = cloudflare_zero_trust_access_application.cms_dev.id
     aramakisai_signage             = cloudflare_zero_trust_access_application.aramakisai_signage.id
-  }
-
-  access_google_applications = {
-    aramakisai_2025_wp_admin = cloudflare_zero_trust_access_application.aramakisai_2025_wp_admin.id
-  }
-}
-
-resource "cloudflare_zero_trust_access_policy" "allow_zitadel" {
-  for_each = local.access_applications
-
-  account_id     = local.tf_inputs.cloudflare_account_id
-  application_id = each.value
-  name           = "Allow via Zitadel"
-  precedence     = 1
-  decision       = "allow"
-
-  include {
-    login_method = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+    aramakisai_2025_wp_admin       = cloudflare_zero_trust_access_application.aramakisai_2025_wp_admin.id
   }
 }
 
