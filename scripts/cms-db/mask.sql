@@ -7,7 +7,7 @@ DO $$
 DECLARE
   -- Payload の users コレクションの現行の列。列が増えたらマスク要否を判断してここへ足す
   expected text[] := ARRAY[
-    'id', 'authentik_sub', 'role', 'invite_status', 'invite_sent_at', 'invite_error',
+    'id', 'authentik_sub', 'google_sub', 'role', 'invite_status', 'invite_sent_at', 'invite_error',
     'invite_claimed_job', 'activated_at', 'updated_at', 'created_at', 'email',
     'reset_password_token', 'reset_password_expiration', 'salt', 'hash',
     'login_attempts', 'lock_until'
@@ -31,6 +31,7 @@ UPDATE public.users SET
   reset_password_token = NULL,
   reset_password_expiration = NULL,
   authentik_sub = NULL,
+  google_sub = NULL,
   invite_error = NULL;
 
 TRUNCATE public.users_sessions;
