@@ -1,31 +1,3 @@
-# ============================================================
-# Cloudflare Access: Zitadel OIDC IdP 登録
-#
-# client_id/client_secretはlocal.tf_inputs.zitadel_cf_access_client_id/secretを参照する
-# (ansible/roles/zitadel-bootstrap が cloudflare-access OIDC Applicationを作成し、
-# 発行されたclient_id/secretをInfisicalへ登録する。project/role/application管理が
-# Ansible側へ移ったため、authentik時代のauthentik_cf_client_id/secretと同じ
-# チキンエッグ回避パターンに戻った。variables.tf参照)。
-# ============================================================
-
-resource "cloudflare_zero_trust_access_identity_provider" "zitadel" {
-  account_id = local.tf_inputs.cloudflare_account_id
-  name       = "Zitadel"
-  type       = "oidc"
-
-  config {
-    client_id     = local.tf_inputs.zitadel_cf_access_client_id
-    client_secret = local.tf_inputs.zitadel_cf_access_client_secret
-
-    # Zitadel標準OIDCエンドポイント (v2 API、instance固定パス)
-    auth_url  = "https://idp.aramakisai.com/oauth/v2/authorize"
-    token_url = "https://idp.aramakisai.com/oauth/v2/token"
-    certs_url = "https://idp.aramakisai.com/oauth/v2/keys"
-
-    scopes = ["openid", "email", "profile"]
-  }
-}
-
 resource "cloudflare_zero_trust_access_identity_provider" "google" {
   account_id = local.tf_inputs.cloudflare_account_id
   name       = "Google"
@@ -42,7 +14,7 @@ resource "cloudflare_zero_trust_access_identity_provider" "google" {
 #
 # 保護対象:
 #   aramakisai-web.aramakisai.workers.dev       Workers.dev 既定URL (本番は aramakisai.com 経由)
-#                                                誤って外部に晒さないよう Zitadel OIDC で保護
+#                                                誤って外部に晒さないよう Google ログインで保護
 #   aramakisai-web-dev.aramakisai.workers.dev   env.dev worker (aramakisai-web-dev) の
 #                                                Workers.dev 既定URL。dev.aramakisai.com custom
 #                                                domain とは別に自動生成されるため個別に保護要
@@ -148,7 +120,7 @@ resource "cloudflare_zero_trust_access_application" "aramakisai_signage_stats" {
     uri  = "aramakisai.com/api/signage/stats"
   }
 
-  allowed_idps = [cloudflare_zero_trust_access_identity_provider.zitadel.id]
+  allowed_idps = [cloudflare_zero_trust_access_identity_provider.google.id]
 }
 
 # 旧 2025 年版 WordPress (Worker が /2025 へリバースプロキシ) の管理画面とログイン画面を許可ユーザーに限る。
@@ -235,7 +207,7 @@ resource "cloudflare_zero_trust_access_policy" "allow_signage_account" {
 # Cloudflare Access: E2E CI 専用 Service Token
 #
 # aramakisai-web リポジトリの Playwright E2E テストが
-# Authentik ログインを経由せず aramakisai-web.aramakisai.workers.dev
+# 人間のログインを経由せず aramakisai-web.aramakisai.workers.dev
 # へ非対話アクセスするための専用トークン。
 # duration/min_days_for_renewal + create_before_destroy で
 # ローテーション時の瞬断を避ける。
@@ -255,7 +227,7 @@ resource "cloudflare_zero_trust_access_service_token" "e2e_ci" {
 # ============================================================
 # Cloudflare Access: E2E Service Token 用 non_identity Policy
 #
-# decision = "non_identity" は既存の allow_zitadel (decision = "allow")
+# decision = "non_identity" は既存の allow_google (decision = "allow")
 # と共存できないため独立リソースとして追加。
 # local.access_applications の for_each には相乗りさせず、
 # aramakisai_web_workers_dev application_id を直接参照する
@@ -342,7 +314,7 @@ resource "cloudflare_zero_trust_access_service_token" "collector_signage_stats" 
   }
 }
 
-# このアプリには allow_zitadel を付けない (人間のログインを通さずトークンだけを許可する)
+# このアプリには allow_google を付けない (人間のログインを通さずトークンだけを許可する)
 resource "cloudflare_zero_trust_access_policy" "allow_collector_signage_stats_service_token" {
   account_id     = local.tf_inputs.cloudflare_account_id
   application_id = cloudflare_zero_trust_access_application.aramakisai_signage_stats.id
@@ -374,7 +346,7 @@ resource "cloudflare_zero_trust_access_service_token" "cms_dev_preview" {
 }
 
 # local.access_applications の for_each には相乗りさせない
-# (人の allow_zitadel と non_identity は別ポリシーで、トークンを他アプリへ広げないため)
+# (人の allow_google と non_identity は別ポリシーで、トークンを他アプリへ広げないため)
 resource "cloudflare_zero_trust_access_policy" "allow_cms_dev_preview_service_token" {
   account_id     = local.tf_inputs.cloudflare_account_id
   application_id = cloudflare_zero_trust_access_application.cms_dev.id

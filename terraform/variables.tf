@@ -142,13 +142,6 @@ variable "mailserver_ldap_bind_password" {
   default     = ""
 }
 
-variable "cms_prod_oidc_client_secret" {
-  description = "Payload CMS prod OIDC Client Secret (cms-prod)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
 
 variable "vaultwarden_rbac_sync_trigger_token" {
   description = "vaultwarden-rbac-sync Trigger Receiver共有ベアラートークン (Authentik側のExpression Policy/Webhookに埋め込む)"
@@ -156,19 +149,6 @@ variable "vaultwarden_rbac_sync_trigger_token" {
   sensitive   = true
   default     = ""
 }
-
-# ============================================================
-# Cloudflare Access × Zitadel OIDC
-# ============================================================
-#
-# project/role/application/action等のZitadelリソース管理主体はterraform-provider-zitadel
-# (gRPC専用)からAnsible経由のv2 Management API(HTTP/JSON)へ移行した(design.md
-# 「Zitadel Provider Access Path」参照)。Cloudflare Access用OIDC Applicationは
-# ansible/roles/zitadel-bootstrap(tasks/_oidc_app.yml)が作成し、client_id/secretは
-# Zitadelが作成時に一度だけ返す値のためterraform側では発行できない
-# (authentik時代のauthentik_cf_client_id/authentik_cf_client_secretと同じ、
-# チキンエッグ問題の回避パターン)。初回applyはdefault=""のまま実行し、Ansible実行後に
-# HCP Terraformワークスペースへ設定して再applyする。
 
 # ============================================================
 # Observability SaaS (UptimeRobot / Healthchecks.io / Netdata Cloud)

@@ -33,7 +33,6 @@ locals {
     S3_PREFIX   = "payload-uploads"
   }
 
-  # AUTHENTIK_* は旧イメージに戻せるよう残す (値は Zitadel の OIDC クライアント)
   cms_prod_runtime_secrets = {
     PAYLOAD_SECRET                      = "prod_PAYLOAD_SECRET"
     S3_ACCESS_KEY_ID                    = "prod_S3_ACCESS_KEY_ID"
@@ -42,8 +41,6 @@ locals {
     SIGNAGE_NOTIFY_ACCESS_CLIENT_ID     = "prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_ID"
     SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET = "prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET"
     NOREPLY_SMTP_PASSWORD               = "prod_NOREPLY_SMTP_PASSWORD"
-    AUTHENTIK_CLIENT_ID                 = "prod_CMS_PROD_OIDC_CLIENT_ID"
-    AUTHENTIK_CLIENT_SECRET             = "prod_CMS_PROD_OIDC_CLIENT_SECRET"
     GOOGLE_CLIENT_ID                    = "prod_GOOGLE_CLIENT_ID"
     GOOGLE_CLIENT_SECRET                = "prod_GOOGLE_CLIENT_SECRET"
     ACCESS_EVAL_PRIVATE_KEY             = "prod_ACCESS_EVAL_PRIVATE_KEY"
@@ -295,10 +292,9 @@ resource "google_cloud_run_v2_service" "cms_prod" {
           CMS_PUBLIC_URL   = "https://cms.aramakisai.com"
           CMS_CORS_ORIGINS = "https://aramakisai.com"
 
-          CLOUDFLARE_ZONE_ID   = local.tf_inputs.cloudflare_zone_id
-          SIGNAGE_NOTIFY_URL   = "https://aramakisai.com/api/signage/notify"
-          AUTHENTIK_ISSUER_URL = "https://idp.aramakisai.com"
-          SMTP_HOST            = "mail.aramakisai.com"
+          CLOUDFLARE_ZONE_ID = local.tf_inputs.cloudflare_zone_id
+          SIGNAGE_NOTIFY_URL = "https://aramakisai.com/api/signage/notify"
+          SMTP_HOST          = "mail.aramakisai.com"
 
           GOOGLE_COMMITTEE_GROUP = var.gcp_committee_group
           CF_ACCESS_TEAM_DOMAIN  = "summer-smoke-c298.cloudflareaccess.com"
