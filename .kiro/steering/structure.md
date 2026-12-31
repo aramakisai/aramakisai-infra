@@ -129,7 +129,7 @@ gitops/
 
 - **Terraform リソース**: `snake_case` (例: `hcloud_server.nodes`, `cloudflare_zero_trust_tunnel_cloudflared.main`)
 - **Kubernetes リソース名**: `kebab-case` (例: `cloudflared-token`, `directus-secrets`)
-- **ArgoCD Application 名**: サービス名そのまま (例: `external-secrets`, `mailserver`)
+- **ArgoCD Application 名**: サービス名そのまま (例: `external-secrets`, `vaultwarden`)
 - **Namespace**: サービス名またはドメイン (例: `prod`, `staging`, `external-secrets`, `monitoring`)
 
 ## ExternalSecret パターン
@@ -160,8 +160,8 @@ spec:
 
 ## ArgoCD Sync Wave パターン
 
-- `sync-wave: "-1"` → ESO・ClusterSecretStore・CloudNativePG Operator・cert-manager・nginx-ingress (前提基盤)
-- `sync-wave: "0"` (デフォルト) → 各種アプリ (Authentik, mailserver, Roundcube, cloudflared等)
+- `sync-wave: "-1"` → ESO・ClusterSecretStore・CloudNativePG Operator・cert-manager (前提基盤)
+- `sync-wave: "0"` (デフォルト) → 各種アプリ (Authentik, Vaultwarden, cloudflared等)
 
 **DBリソースについて**: CloudNativePG Operator 自体は Helm (`cloudnativepg.yaml`) で管理。DB Cluster 定義は各アプリの `manifests/prod/<service>/db-cluster.yaml` に配置。
 

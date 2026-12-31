@@ -12,7 +12,6 @@ Zitadel (`https://idp.aramakisai.com`) が停止したときの影響と、各�
 | 止まる | ops-dashboard (`dash.aramakisai.com`) | 復旧待ち |
 | 止まる | ArgoCD の UI/API (`admin.enabled: "false"`、oidc の issuer は Zitadel) | 「ArgoCD を UI なしで同期する」を使う |
 | 止まる | Vaultwarden (SSO 必須) | 復旧待ち |
-| 止まる | Roundcube (OAUTHBEARER) | 復旧待ち |
 | 止まる | スタッフのスタンプ交換画面 (`STAFF_OIDC`) | 復旧待ち |
 | 止まる | サイネージ端末の Cloudflare Access 再認証 | `allowed_idps` は Zitadel のみ (`terraform/access.tf:93-109`)。セッションが切れた端末は再ログインできない |
 | 続く | 学生団体のローカルログイン | |

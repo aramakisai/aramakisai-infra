@@ -69,7 +69,7 @@ gh workflow run k3s-upgrade.yml
 # dr-trigger は通知のみ。復旧は人が起動し、Environment `dr-recovery` の reviewer が承認する
 gh workflow run dr-recovery.yml --repo aramakisai/aramakisai-infra -f target_node=prod-node-1
 ```
-`force` (生存確認ゲート上書き) は既定で無効。mailserver データのリストアは自動化していない。手順は [docs/dr-runbook.md](docs/dr-runbook.md)。
+`force` (生存確認ゲート上書き) は既定で無効。手順は [docs/dr-runbook.md](docs/dr-runbook.md)。
 
 ### 4. K3s 操作・検証
 ```bash
@@ -142,7 +142,7 @@ argocd app sync <app-name> --server-side --force
    - cloudflared の事前インストール (ArgoCDへの外部アクセス経路確保)。
    - ArgoCD インストール ＆ `infisical-auth` Secret の直接作成。
    - GitHub Deploy Key 登録 ＆ `root.yaml` (App of Apps) 適用。
-3. **ESO同期**: `sync-wave: "-1"` により ESO と ClusterSecretStore が先行起動し、`wave: 0` の各アプリ（Authentik, Directus, DMS, Vaultwarden 等）に必要なシークレットを自動注入。
+3. **ESO同期**: `sync-wave: "-1"` により ESO と ClusterSecretStore が先行起動し、`wave: 0` の各アプリ（Authentik, Directus, Vaultwarden 等）に必要なシークレットを自動注入。
 
 ## 変更時更新ナビゲーション（ドキュメント同期）
 

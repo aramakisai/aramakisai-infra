@@ -10,7 +10,7 @@
 - 自動化の対象は **クラスター唯一のノード (prod-node-1) を喪失した単一ノード構成** のみ。他に Hetzner サーバーが残っている構成 (ノード追加期間中など) や prod-node-1 以外が対象の場合は、etcd 分断を避けるため停止し、手動手順に委ねる。
 
 **目標復旧時間 (RTO)**: 30 分 (承認待ちを除く)
-**目標復旧時点 (RPO)**: Authentik = 直前まで（CNPG WAL 連続アーカイブ）、Zitadel / Directus DB = 直前まで（同左）、Docker Mailserver = バックアップなし（復元しない）
+**目標復旧時点 (RPO)**: Authentik = 直前まで（CNPG WAL 連続アーカイブ）、Zitadel / Directus DB = 直前まで（同左）
 
 ---
 
@@ -21,7 +21,7 @@
   → .github/scripts/dr-trigger.sh
        (a) Tailscale Devices API で hostname が prod-node-N のデバイス (実在ノード) の接続状態を集約
             全接続=正常 / 一部切断でクォーラム (過半数) 維持=NodeDegraded / 全断・クォーラム喪失・未検出=障害
-       (b) idp / argocd / webmail への HTTPS 到達性 (タイムアウト+リトライ込み)
+       (b) idp / argocd への HTTPS 到達性 (タイムアウト+リトライ込み)
 
   判定:
     - (a) が障害、または (b) で2つ以上が同時に応答なし → NodeFailureSuspected
@@ -91,8 +91,6 @@ Actions の実行画面で team `infra` のメンバー (起動者本人でも�
            → plan の変更が「対象サーバー作成 + Tailscale auth key 置換」だけか機械検査
               (placement group・DNS・RDNS・他ノードの変更が混ざれば run を discard して停止)
            → Tailscale の旧デバイス (名前一致 かつ offline) を ID 指定で削除 → apply
-           → メール用 A/AAAA と rDNS (mail_prod_node_1, mail_prod_node_1_ipv4, mail_ipv4, mail_ipv6)
-              だけを target にした2回目の run。この4アドレスの create/update/置換以外が混ざれば discard して停止
      停止: 電源投入のみ (Tailscale デバイスは消さない。消すと再接続できなくなる)。IP は変わらない
 4. 対象ノードが Tailscale に接続するまで待機 (最大10分)
      停止からの復帰: Ansible は流さず、ノードが k3s で Ready に戻るまで待機 (最大10分)
@@ -101,15 +99,12 @@ Actions の実行画面で team `infra` のメンバー (起動者本人でも�
      (cluster-init は空の etcd から作り直す。etcd スナップショットは取得していない)
      完了後に GitHub Actions OIDC の kubeconfig を新しい server CA で作り直す (生成失敗は停止)
 6. infisical-auth / Deploy Key の空チェックと自己修復 (CI 用 identity の値から作成)
-7. ArgoCD の Application が Healthy になるまで待機 (replicas=0 のワークロードだけを持つ凍結中アプリは除外、最大20分、
-   待機中に mail-tls の自己修復も試行) と、稼働中の全 CNPG クラスターの healthy 待機 (最大15分)。
+7. ArgoCD の Application が Healthy になるまで待機 (replicas=0 のワークロードだけを持つ凍結中アプリは除外、最大20分) と、稼働中の全 CNPG クラスターの healthy 待機 (最大15分)。
    instances=0 や hibernation 中のクラスターは対象外。タイムアウトは失敗
 ```
 
 実行中の run は apply の前に異常終了しても、未 apply の TFC run を discard してワークスペースのロックを残さない。
 ワークフローのジョブ上限は各段階の最大待機の合計 (TFC run 2 回分を含む145分) より長い165分。
-
-メールデータはバックアップしていないため復元しない。ノード再作成後の `mailserver-data` は空の PVC で始まる。
 
 CNPG は Hetzner Object Storage から WAL リストアされる (Authentik / Directus は `bootstrap.recovery`、Zitadel も同様)。
 
@@ -147,25 +142,19 @@ make kubectl ARGS="get applications -n argocd"
 
 make kubectl ARGS="top nodes"
 # → メモリ使用率 60% 以下が目標
-
-dig mail.aramakisai.com AAAA
-# → 新ノードの IPv6 アドレスが返ること
 ```
 
 | URL | 確認内容 |
 |-----|---------|
 | https://idp.aramakisai.com | ログイン成功 |
 | https://api.aramakisai.com/admin | 画面表示（最新データ復旧済み）|
-| https://webmail.aramakisai.com | 画面表示 |
 | `https://argocd.aramakisai.com` | 管理画面表示 |
 
 ### 既知の想定内事象
 
 | 事象 | 理由 | 対処 |
 |------|------|------|
-| 再作成後の mailserver が空の PVC で起動する | メールデータはバックアップしていない | 対処なし (空で運用を続ける) |
 | infisical-auth / Deploy Key が空 | ArgoCD sync タイミング問題 | **自動修復済み** (recovery.sh) |
-| mailserver TLS (`mail-tls`) がない | cert-manager sync タイミング問題 | **自動修復済み** (recovery.sh) |
 | `tailscale_tailnet_key.k3s_nodes` の置換が plan に出る | auth key は expiry 1時間の設計 | plan 検査で許可済み |
 
 ---
@@ -233,10 +222,6 @@ kubectl --context aramakisai-prod \
   force-sync=$(date +%s) --overwrite
 '
 ```
-
-### ステップ 6: mailserver のデータ
-
-メールデータのバックアップは取っていない。ノード再作成後の `mailserver-data` は空の PVC で始まり、旧データは復元できない。
 
 ---
 

@@ -93,4 +93,4 @@ collector が使う読み取り専用資格情報の権限・所有アカウン�
 
 ## データの扱い
 
-collector の SQLite と mailserver の状態・ログ・レポート用の PVC は再構築時に復元されない。詳細は `.kiro/steering/dr.md`。
+collector の SQLite は再構築時に復元されない。詳細は `.kiro/steering/dr.md`。
