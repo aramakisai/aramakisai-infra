@@ -20,7 +20,7 @@ tailnet policy (ACL) は `terraform/tailscale-acl.hujson.tftpl` を正本とし�
 
 ## Core Technologies
 
-- **IaC**: Terraform >= 1.11、実行は手元 (local 実行)、tfstate の保存のみ Terraform Cloud (HCP Terraform)
+- **IaC**: Terraform >= 1.11、local 実行 (GitHub Actions のランナーまたは手元)、tfstate の保存のみ Terraform Cloud (HCP Terraform)
 - **構成管理**: Ansible >= 2.14
 - **Kubernetes**: K3s v1.36.3+k3s1 (シングルノード、prod-node-1)
 - **CNI**: Cilium (Flannel・NetworkPolicy は無効化)
@@ -79,6 +79,19 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 - **Swap設定**: 全ノード共通で 4GB swap を Ansible（swap ロール）で作成。kubelet `fail-swap-on=false` を設定（ホスト側プロセスの OOM 安全弁）。Pod cgroup には swap を割り当てない「NoSwap」挙動を維持し、K8s 資源モデルの予測可能性を保つ。
 - **障害復旧**: dr-trigger が障害を通知し、人が dr-recovery を起動・承認して復旧する (単一ノード構成のみ自動化)。詳細は [dr.md](dr.md) 参照。
 
+### CMS の実行基盤 (Cloud Run)
+- CMS (Payload) は GCP プロジェクト `aramakisai-home-page` の asia-northeast1 で動く。本番は Cloud Run `cms-prod` (`cms.aramakisai.com`、ドメインマッピング)、ステージングは `cms-staging` (`cms-dev.aramakisai.com`)。定義は `terraform/gcp_run.tf`・`gcp_sql.tf`・`gcp_secrets.tf`・`gcp_iam.tf`・`gcp_wif.tf`
+- DB は Cloud SQL (PostgreSQL) インスタンス `cms`。データベースは `payload` (本番)・`payload_staging`・`payload_refresh` (ステージング更新の作業用)。IAM DB 認証で接続し、パスワードは持たない。自動バックアップ (保持 14 世代は仮の値) と PITR (トランザクションログ 7 日) を有効にしている
+- メディアは Cloudflare R2 のバケット `aramakisai-cms-media` (本番)・`aramakisai-cms-media-staging` に S3 互換 API で置く。DB の定期エクスポートは `aramakisai-cms-db-exports` に保管する (`cms-db-export.yml`、毎日)
+- シークレットは GCP Secret Manager (ID は `<scope>_<KEY>`、scope は `prod`・`staging`・`ci`・`tf`・`ops`) に置き、Cloud Run が secret env として読む。一覧と読み取り主体の正本は `terraform/gcp_secrets.tf`。値は Infisical に置かない
+- デプロイは aramakisai-web の `cms-ci.yml` が行う。PR は `cms-staging`、main へのマージは `cms-prod` へ、Workload Identity 連携で infra への PR なしに直接デプロイする。migrate は Cloud Run ジョブ (`cms-prod-migrate`・`cms-staging-migrate`)
+- Secret Manager のキー (値は書かない): 本番の実行時 `prod_PAYLOAD_SECRET`・`prod_CMS_PROD_OIDC_CLIENT_ID`・`prod_CMS_PROD_OIDC_CLIENT_SECRET` (Zitadel の OIDC クライアント。CMS の env 名は `AUTHENTIK_CLIENT_ID`・`AUTHENTIK_CLIENT_SECRET`)・`prod_NOREPLY_SMTP_PASSWORD`・`prod_CLOUDFLARE_PURGE_TOKEN` (手動発行。詳細は「CMS の purge 用 Cloudflare API トークン」)・`prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`・`prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET` (`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.signage_notify` の出力を apply 後に手動登録)・`prod_S3_ACCESS_KEY_ID`・`prod_S3_SECRET_ACCESS_KEY`、ステージングの `staging_PAYLOAD_SECRET`・`staging_S3_*`、運用の `ops_*` (R2 キー。下記の表)、aramakisai-web の CI 用の `ci_*`。`CLOUDFLARE_ZONE_ID`・`SIGNAGE_NOTIFY_URL` は秘匿でないため Cloud Run の通常の env
+- 手順は [docs/cms-gcp-runbook.md](../../docs/cms-gcp-runbook.md) (ロールバック・手元接続・ステージング更新)
+
+### CMS のジョブ実行
+- Payload のジョブ(招待メール送信・画像のエッジキャッシュ purge)は、キューに入れたリクエストの処理内と、Cloud Scheduler の `cms-prod-run-jobs` (毎分) が呼ぶ `POST /api/jobs/run` で実行する
+- Scheduler があるのは `cms-prod` だけ(定義は `terraform/gcp_scheduler.tf`)。`cms-prod-scheduler` SA の OIDC トークンを付けて呼び、CMS は env `CMS_JOBS_INVOKER` の SA だけを受け付ける
+
 ### 旧 CMS の DB (K3s)
 - 本番 CMS (Payload) は Cloud Run の `cms-prod` で動く。K3s には CMS 本体 (Deployment・Service・Job) を置かない
 - CNPG `directus-db` (`gitops/manifests/prod/cms/`) は旧データの保全のために残す。ScheduledBackup `directus-db-daily`・監視・NetworkPolicy も継続する。ロール `payload`・`payload_app` は `managed.roles` で管理し、認証情報の Secret は Application `cms-secrets` の ExternalSecret (`cms-db-credentials`・`cms-app-db-credentials`) が用意する
@@ -131,7 +144,6 @@ Authentik 時代の定義は `terraform/authentik_*.tf.disabled` として残す
 - R2 は、wrangler が使うアカウント API の objects エンドポイントがバケット単位のスコープでは 403 になるため、アカウント単位にした。
 
 ### Terraform の出力パラメータと外部連携
-- **healthchecksio_mailserver_backup_ping_url**: mailserver バックアップの生存確認用。Infisical の `HEALTHCHECKS_MAILSERVER_BACKUP_PING_URL` へ反映。
 - **netdata_room_id**: Netdata Cloud aramakisai-prod Room ID。Infisical の `NETDATA_CLAIM_ROOMS` へ反映し、エージェントの Claim に使用。
 
 ### Authentik OIDC エンドポイント仕様 (Cloudflare Access IdP 連携)
@@ -158,6 +170,14 @@ email claim を読むため、`ansible/roles/zitadel-bootstrap/vars/resources.ym
 
 ### Terraform の適用範囲
 `terraform/main.tf` の `locals.nodes` は `prod-node-1` のみ (単一ノード)。placement group は `terraform/placement.tf` に残す。
+
+### Terraform の自動適用 (`terraform-apply.yml`)
+- main への push (`terraform/**`・ワークフロー・判定スクリプトの変更) と `workflow_dispatch` で、最新の main を plan して apply する。
+- 判定は `scripts/check-terraform-plan.py`。作成・更新・読み取りだけなら適用し、削除・置換・未知の操作を含めば何も適用せず失敗して Discord に通知する。例外は `tailscale_tailnet_key.k3s_nodes` の置換だけ。止まった変更は手元で apply する。
+- 認証は WIF プール `terraform-apply` で SA `terraform-apply` を impersonate する (main 上の `terraform-apply.yml` に限定)。state 用トークンは Secret Manager の `tf_TFC_API_TOKEN`。
+- SA の権限はプロジェクトの `roles/owner` (Terraform 管理) と、組織の `roles/resourcemanager.organizationViewer`・課金アカウントの `roles/billing.viewer` (Terraform 外の手動付与)。ドメイン所有確認の読み取りのため Site Verification の所有者にも加える。
+- プロジェクトの owner を持つため、`terraform/**`・`terraform-apply.yml`・`check-terraform-plan.py` の変更は本番権限の変更としてレビューする。
+- リポジトリが公開のため、plan ファイル・JSON・terraform の出力はランナーの一時領域に置き、ログと job summary にはリソースアドレスと操作種別だけを出す。失敗の詳細は手元の `terraform plan` で確認する。
 
 ### zitadel-bootstrap 系 playbook
 本番では `ZITADEL_EXTERNAL_DOMAIN=idp.aramakisai.com` の指定が必須 (README のコマンド例参照)。`--check` 非対応: 参照 API の応答を前提とする処理が check モードで失敗する。
@@ -222,7 +242,7 @@ Grafana Cloud は解約済みで使用しない。単一ノード (CX33) のメ�
 | Netdata (child agent, `gitops/apps/prod/netdata.yaml`) | btop 相当の即時メトリクス可視化 (Netdata Cloud経由で閲覧) | なし (`[health]`/`[ml]` 無効、閲覧のみ) |
 | Falco + Falcosidekick (`gitops/apps/prod/falco.yaml`) | eBPF ランタイム侵入検知 | Discord (`DISCORD_OPS_WEBHOOK_URL`) |
 | UptimeRobot (`terraform/uptimerobot.tf`) | 公開エンドポイントの外形監視 | UptimeRobot 通知設定 |
-| Healthchecks.io (`terraform/healthchecksio.tf`) | mailserver バックアップ (VolSync) の dead man's switch | Healthchecks.io 通知設定 |
+| Healthchecks.io (`terraform/healthchecksio.tf`) | 当日監視 collector (festival-monitor) の dead man's switch | Healthchecks.io 通知設定 |
 | DR Trigger (`.github/workflows/dr-trigger.yml`, 5分毎cron) | Tailscale 疎通 + idp/argocd/webmail 複合検出によるノード障害判定 | Discord + `dr-incident` Issue (通知のみ。復旧は人が `dr-recovery.yml` を起動し Environment 承認) |
 | Infra Health Check (`.github/workflows/infra-health-check.yml`, 15分毎cron) | CNPG WAL アーカイブ失敗 (`Cluster.status.conditions` の `ContinuousArchiving`)、全ノードのルートディスク使用率 (閾値 85%。`kubectl get nodes` の一覧を対象に、各ノードの kubelet `https://<node>:10250/stats/summary` を ClusterRole `gha-infra-health-check` の `nodes` get/list と `nodes/stats` get で読む。`INFRA_HEALTH_NODE_NAME` 指定時はそのノードのみ。Issue キーは `disk-<node>`) | Discord。状態は GitHub Issue (ラベル `infra-alert`) で管理し、解消時に自動クローズ |
 
@@ -275,14 +295,11 @@ ssh root@prod-node-1 "systemctl status os-update-notify.timer; cat /var/run/rebo
 - **Ansible & 復旧**: `K3S_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`, `CLOUDFLARE_TUNNEL_ID`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` (Infisical 読取用 CI identity。infisical-auth の素材も兼ねる), `ARGOCD_GITHUB_DEPLOY_KEY`, `CI_SSH_PRIVATE_KEY`, `TFC_API_TOKEN`, `TFC_WORKSPACE_ID`, `TAILSCALE_TAILNET` (復旧は `TAILSCALE_OAUTH_CLIENT_ID/SECRET` の書込権限付きクライアントを使用)
 - **Cloudflare Access (E2E CI)**: `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`（`aramakisai-web` の Playwright E2E テストが Cloudflare Access の Authentik ログインを迂回するための Service Token。`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.e2e_ci` が発行元。`aramakisai-web` 側 `staging-e2e-verification` spec が前提としていた secret 名と一致しており乖離なし）
 - **アプリ用シークレット**:
-  - **Authentik**: `AUTHENTIK_SECRET_KEY`, `AUTHENTIK_DB_PASSWORD`, `NOREPLY_SMTP_PASSWORD`（`noreply@aramakisai.com` 用 SMTP パスワード。Vaultwarden・Directus・CMS の SMTP 設定と mailserver の noreply passwd-file 生成でも同一キーを再利用） <!-- confidential:allow -->
-  - **DMS**: `MAILSERVER_LDAP_BIND_PASSWORD`(Authentik LDAP 用、現在はどこからも参照しない), `MAILSERVER_DKIM_KEY`, `MAILSERVER_RESTIC_PASSWORD`, `B2_APPLICATION_KEY_ID`, `B2_APPLICATION_KEY`
+  - **Authentik**: `AUTHENTIK_SECRET_KEY`, `AUTHENTIK_DB_PASSWORD`, `NOREPLY_SMTP_PASSWORD`（`noreply@aramakisai.com` 用 SMTP パスワード。Vaultwarden・Directus の SMTP 設定と mailserver の noreply passwd-file 生成でも同一キーを再利用） <!-- confidential:allow -->
+  - **DMS**: `MAILSERVER_LDAP_BIND_PASSWORD`(Authentik LDAP 用、現在はどこからも参照しない), `MAILSERVER_DKIM_KEY`, `B2_APPLICATION_KEY_ID`, `B2_APPLICATION_KEY`
   - **Directus**: `DIRECTUS_SECRET`, `DIRECTUS_ADMIN_EMAIL`, `DIRECTUS_ADMIN_PASSWORD`, `DIRECTUS_DB_PASSWORD`, `EMAIL_SMTP_PASSWORD`（Authentik の `NOREPLY_SMTP_PASSWORD` を再利用、新規キーなし）, `DIRECTUS_STAGING_SECRET`, `DIRECTUS_STAGING_ADMIN_EMAIL`, `DIRECTUS_STAGING_ADMIN_PASSWORD`, `DIRECTUS_STAGING_DB_PASSWORD`（staging 用）, `DIRECTUS_LICENSE_KEY`（Open Innovation Grant Key。prod/staging で同一キーを共有し `LICENSE_KEY` env に注入。5 activations枠を消費するため、DB復元先PUBLIC_URL変更時やインスタンス破棄前は要注意）。`directus-db` のメモリ制限は、通常稼働時は約60MiBだが、barman-cloud-backup や wal-archive などのバックアップ処理に伴うメモリスパイクで OOM クラッシュループするのを回避するため、制限を `512Mi` に設定。
   - **Alloy**: `LOKI_URL`, `LOKI_USERNAME`, `LOKI_PASSWORD`, `PROMETHEUS_REMOTE_WRITE_URL`, `PROMETHEUS_USERNAME`, `PROMETHEUS_PASSWORD`
   - **Roundcube**: `MAIL_OAUTH2_CLIENT_SECRET`（Authentik時代）, `MAIL_OAUTH2_CLIENT_SECRET_ZITADEL`, `ROUNDCUBE_OIDC_CLIENT_ID`（Zitadel OIDC App）, `ROUNDCUBE_DES_KEY`
-  - **CMS (Zitadel OIDC)**: `CMS_PROD_OIDC_CLIENT_ID`, `CMS_PROD_OIDC_CLIENT_SECRET`
-  - **CMS (エッジキャッシュ purge)**: `CLOUDFLARE_PURGE_TOKEN`（手動発行。詳細は「CMS の purge 用 Cloudflare API トークン」）。zone ID は Terraform の入力 (`cloudflare_zone_id`) を `cms-prod` の env `CLOUDFLARE_ZONE_ID` に渡す
-  - **CMS (サイネージ通知)**: `SIGNAGE_NOTIFY_ACCESS_CLIENT_ID`, `SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET`（`terraform/access.tf` の `cloudflare_zero_trust_access_service_token.signage_notify` の出力を apply 後に手動登録。通知先 URL は非秘匿のため `cms-prod` の env `SIGNAGE_NOTIFY_URL`）
   - **Presence Tracker**: `TF_VAR_authentik_room_presence_client_secret` (TF/ESO共用), `PRESENCE_AUTH_SECRET`, `PRESENCE_AUTHENTIK_API_TOKEN`, `PRESENCE_RESET_SECRET`, `PRESENCE_DISCORD_BOT_TOKEN`
   - **Vaultwarden**: `VAULTWARDEN_ADMIN_TOKEN`, `VAULTWARDEN_DB_PASSWORD`, `VAULTWARDEN_ORG_CREATION_USERS`, `VAULTWARDEN_OIDC_CLIENT_ID`, `VAULTWARDEN_OIDC_CLIENT_SECRET`, `VAULTWARDEN_RESTIC_REPOSITORY`, `VAULTWARDEN_RESTIC_PASSWORD`（SMTP は専用キーを持たず、Authentik の `NOREPLY_SMTP_PASSWORD` を再利用）
   - **Directus SSO**: `DIRECTUS_PROD_OIDC_CLIENT_SECRET`（prod 用 Authentik OIDC Client Secret）, `DIRECTUS_STG_OIDC_CLIENT_SECRET`（stg 用）。`DIRECTUS_PROD_OIDC_CLIENT_ID` / `DIRECTUS_STG_OIDC_CLIENT_ID` は `"directus-prod"` / `"directus-stg"` 固定でコードに直書き（変数なし）。

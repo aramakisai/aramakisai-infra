@@ -33,12 +33,7 @@
   Ansible を流す経路 (再作成・force) は冪等化済みの `k3s-bootstrap.yml` (`tasks/ensure_secret.yml` の存在) が前提
 - **再作成後はメール DNS/rDNS を別 run で追従**: `mail_prod_node_1` / `mail_prod_node_1_ipv4` / `mail_ipv4` / `mail_ipv6`
   の4アドレスだけを target にし、plan がこの範囲を出れば停止する
-- **メールデータのリストアは自動化しない**: mailserver Application の selfHeal が replicas=0 を戻して稼働中 PVC に書込むため。
-  稼働中 PVC には書かず、新名の plain PVC + ReplicationDestination (`copyMethod: Direct`) へリストアし、RD 削除 →
-  `claimName` / `sourcePVC` の切替をコミットだけで行う (`docs/dr-runbook.md`、雛形は `docs/templates/mailserver-restore.yaml`)。
-  RD を常設しない (再作成で `lastManualSync` が失われ再リストアが走る)。RD には障害発生時刻の `restoreAsOf` を必須とする。
-  DR の新クラスターでは ReplicationSource が作成直後に空 PVC をバックアップしてしまうため、起動前に `spec.paused: true` をコミットしておく
-  (`recovery.sh` が検査して止める)。新 PVC には `volume.kubernetes.io/selected-node: prod-node-1` を付ける。volume populator は VolSync 0.9.1 + local-path では不可
+- **メールデータはバックアップしない**: 再作成後の `mailserver-data` は空の PVC で始まり、旧データは復元しない (データは廃止時に破棄)
 - **手動手順は例外**: ワークフローが失敗した場合のフォールバックとして `docs/dr-runbook.md` の「手動フォールバック」を使う
 - **検出スクリプト**: `.github/scripts/dr-trigger.sh` (ユニットテスト: `scripts/test-dr-trigger-logic.sh`)
 - **復旧スクリプト**: `.github/scripts/recovery.sh` (ユニットテスト: `scripts/test-dr-recovery-logic.sh`)
@@ -122,6 +117,14 @@ make kubectl ARGS="delete cluster <name> -n prod"
 
 古い `full-recovery` Job が残ったまま再作成すると PVC が `initializing` のまま止まる。
 
+### CMS (Cloud SQL) のバックアップ
+
+本番 CMS の DB は Cloud SQL インスタンス `cms` の `payload`。K3s の CNPG には依存しないため、ノードの DR (`dr-recovery`) の対象外。
+
+- 自動バックアップ (保持 14 世代は仮の値) と PITR (トランザクションログ 7 日) を有効にしている (`terraform/gcp_sql.tf`)
+- `cms-db-export.yml` が `payload` を毎日 custom 形式でエクスポートし、R2 の `aramakisai-cms-db-exports` に保管する。30 日で削除する (仮の値)。空の PostgreSQL へ `pg_restore --no-owner` で復元できる
+- 手元からの接続は `scripts/cms-db/connect.sh`。接続・ロールバック・ステージング更新の手順は `docs/cms-gcp-runbook.md`
+
 ### Directus の WAL について
 
 `directus-db` は旧 CMS の DB で、本番 CMS は Cloud Run へ移行済みのため旧データの保全のためだけに残している。B2 に WAL バックアップを蓄積しており、DR 時は `bootstrap.recovery` で B2 から自動復元される（`gitops/manifests/prod/cms/db-cluster.yaml` 参照）。
@@ -148,12 +151,9 @@ Stalwart から Docker Mailserver (DMS) v14 に移行済み。管理 CLI やア�
 
 ### メールデータのバックアップ・復元
 
-メールデータは VolSync (ReplicationSource) で Backblaze B2 に定期バックアップ。  
-DR 時の VolSync リストアは自動化していない (`docs/dr-runbook.md` の手動手順)。  
-手動で行う場合は `gitops/manifests/prod/mailserver/replication-source.yaml` を参照。
+メールデータはバックアップしていない (データは廃止時に破棄)。再構築時は `mailserver-data` を含む次の PVC がすべて空で作り直される。
 
-VolSync の対象は `mailserver-data` PVC のみ。次の PVC は `ReplicationSource` の対象外で、再構築時に復元されない。
-
+- `mailserver-data` (メールデータ): 空の PVC として作り直される。
 - `mailserver-state` (配送状態・fail2ban の BAN DB 等) と `mailserver-logs` (メールログ): 空の PVC として作り直される。BAN 状態は失われる。
 - `mailserver-ops-reports` (`ops-reports@` の Maildir。DMARC・TLS-RPT の集約レポートを受ける): 空で作り直される。レポートは送信元が再送するため、新規分から再び溜まる。
 

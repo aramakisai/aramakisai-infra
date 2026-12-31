@@ -10,6 +10,9 @@ locals {
     prod_NOREPLY_SMTP_PASSWORD               = ["cms-prod-runtime"]
     prod_CMS_PROD_OIDC_CLIENT_ID             = ["cms-prod-runtime"]
     prod_CMS_PROD_OIDC_CLIENT_SECRET         = ["cms-prod-runtime"]
+    prod_GOOGLE_CLIENT_ID                    = ["cms-prod-runtime"]
+    prod_GOOGLE_CLIENT_SECRET                = ["cms-prod-runtime"]
+    prod_ACCESS_EVAL_PRIVATE_KEY             = ["cms-prod-runtime"]
     prod_S3_ACCESS_KEY_ID                    = ["cms-prod-runtime"]
     prod_S3_SECRET_ACCESS_KEY                = ["cms-prod-runtime"]
 
@@ -47,11 +50,14 @@ locals {
     tf_TF_VAR_uptimerobot_api_key             = []
     tf_TF_VAR_zitadel_cf_access_client_id     = []
     tf_TF_VAR_zitadel_cf_access_client_secret = []
+    tf_TF_VAR_access_google_client_id         = []
+    tf_TF_VAR_access_google_client_secret     = []
     tf_TF_VAR_cloudflare_account_id           = []
     tf_TF_VAR_cloudflare_zone_id              = []
     tf_TF_VAR_ssh_public_key                  = []
     tf_TF_VAR_ci_ssh_public_key               = []
     tf_TF_VAR_netdata_space_id                = []
+    tf_TFC_API_TOKEN                          = []
   }
 
   secret_readers = merge([

@@ -17,6 +17,15 @@ firewall.tf          ← Hetzner ファイアウォールルール
 network.tf           ← Hetzner プライベートネットワーク
 dns.tf               ← Cloudflare DNS レコード
 tunnel.tf            ← Cloudflare Tunnel 設定
+gcp_project.tf       ← GCP プロジェクトの API 有効化 (CMS の基盤)
+gcp_run.tf           ← CMS の Cloud Run サービス (`cms-prod`・`cms-staging`)・migrate ジョブ・ドメインマッピング
+gcp_sql.tf           ← CMS の Cloud SQL インスタンスとデータベース・IAM DB ユーザー
+gcp_secrets.tf       ← Secret Manager のシークレットと読み取り主体の正本
+gcp_scheduler.tf     ← CMS のジョブ実行の入口を毎分呼ぶ Cloud Scheduler ジョブ
+gcp_iam.tf / gcp_wif.tf ← CMS のサービスアカウントと、GitHub Actions 向け Workload Identity 連携
+gcp_tf_inputs.tf     ← Secret Manager から読む Terraform の入力
+cloudflare_r2.tf     ← R2 バケット (CMS のメディア・DB エクスポート ほか)
+cloudflare_cms_*.tf  ← CMS の Cloudflare 設定 (ログインのレート制限・メディアのリダイレクト)
 access.tf            ← Cloudflare Access (dev/workers.dev 保護 + Zitadel OIDC IdP)
 tailscale.tf         ← Tailscale auth key 発行と tailnet policy 適用 (tailscale_acl.this)
 tailscale-acl.hujson.tftpl ← tailnet policy (ACL) の正本。grants と tests を持つ。tagOwners のメールは変数 tailscale_acl_owner_email で注入
@@ -25,7 +34,9 @@ authentik_*.tf.disabled ← Authentik 時代の定義一式。ルートモジュ
 variables.tf / outputs.tf  ← 変数・出力
 ```
 
-tailnet policy の変更手順: tftpl を編集 → PR → マージ後 `terraform apply -target=tailscale_acl.this`。`tests` が保存時に検証される。grants は許可リスト方式で、`autogroup:member` → `tag:k3s-node`・`autogroup:self`・`tag:scaletest` は全ポート、`tag:ci` → `tag:k3s-node` は tcp 22・6443・10250 のみ。`tag:k3s-node`・`tag:scaletest` 発の許可はない。新たな経路を足すときは grants と tests の両方を更新する。
+`.github/workflows/terraform-apply.yml` が main への反映を自動適用し、`scripts/check-terraform-plan.py` が適用可否を判定する (テストは `scripts/test-check-terraform-plan.py`)。
+
+tailnet policy の変更手順: tftpl を編集 → PR → マージ (自動適用)。`tests` が保存時に検証される。grants は許可リスト方式で、`autogroup:member` → `tag:k3s-node`・`autogroup:self`・`tag:scaletest` は全ポート、`tag:ci` → `tag:k3s-node` は tcp 22・6443・10250 のみ。`tag:k3s-node`・`tag:scaletest` 発の許可はない。新たな経路を足すときは grants と tests の両方を更新する。
 
 ### Ansible (`ansible/`)
 **目的**: K3s クラスターのブートストラップと構成管理  

@@ -3,18 +3,13 @@ kind: Kustomization
 namespace: prod
 
 resources:
-  - backup-healthcheck-cronjob.yaml
-  - backup-healthcheck-rbac.yaml
   - certificate.yaml
   - configmap.yaml
   - dkim-external-secret.yaml
   - dovecot-lua-auth-external-secret.yaml
   - dovecot-oauth2-external-secret.yaml
-  - healthchecks-external-secret.yaml
   - noreply-smtp-external-secret.yaml
   - pvc.yaml
-  - replication-source.yaml
-  - restic-external-secret.yaml
   - service.yaml
   - statefulset.yaml
   - mail-agent.yaml

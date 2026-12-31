@@ -3,11 +3,13 @@ locals {
     "cms-prod-runtime",
     "cms-prod-migrator",
     "cms-prod-deployer",
+    "cms-prod-scheduler",
     "cms-staging-runtime",
     "cms-staging-migrator",
     "cms-staging-deployer",
     "cms-db-export",
     "cms-staging-refresh",
+    "terraform-apply",
   ])
 
   # Cloud SQL に IAM DB ユーザーとして接続する SA (deployer は DB に入らない)
@@ -30,6 +32,13 @@ resource "google_service_account" "cms" {
   display_name = each.key
 
   depends_on = [google_project_service.apis]
+}
+
+# 組織の organizationViewer と課金アカウントの billing.viewer も必要だが、運用者グループと同じく Terraform 外で付与する
+resource "google_project_iam_member" "terraform_apply_owner" {
+  project = google_project.cms.project_id
+  role    = "roles/owner"
+  member  = "serviceAccount:${google_service_account.cms["terraform-apply"].email}"
 }
 
 # Cloud SQL の接続権限はインスタンス単位に絞れないため、ステージング系にも付く。

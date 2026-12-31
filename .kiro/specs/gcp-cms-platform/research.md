@@ -51,7 +51,7 @@
 | ストレージ | `s3Storage` が `media` と `parking_snapshots` を同じバケット・prefix(`payload-uploads`)配下に置く。endpoint・region・キーは env | R2 は env の差し替え。`parking_snapshots` の撤去は web 側 discontinued-features-removal |
 | メディア配信 | `media.ts` の `/serve/:id/:size` が `canReadMediaFile` で絞り込み、`/api/media/file/...` へ 302。未ログインは `public, max-age=60` | CMS 経由の配信とアクセス制御は R2 でも変わらない(7.4・7.6) |
 | 認証 | Zitadel OIDC(env 名は `AUTHENTIK_*`)。`users.ts` はローカル認証を「実行委員の緊急用」とし、`authentik_sub` で突合 | 11.1 で緊急用を廃止。ログインの置き換えは S-2 |
-| メール | `SMTP_HOST`(クラスタ内 Service)へ 587 | Cloud Run からは届かない。S-3 の切替が前提 |
+| メール | `SMTP_HOST`(クラスタ内 Service)へ 587 | クラスタ内 Service には Cloud Run から届かないため、公開ホスト名 `mail.aramakisai.com` の 587 を使う。SMTP リレーへの切替は S-3 が後から行う |
 | ジョブ | `jobs.autoRun` は `CMS_JOBS_AUTORUN=false` で止め、`cms-worker` だけが実行。`judgeParkingSnapshot`(`GEMINI_API_KEY`)・`checkParkingCameras`(`PARKING_CAMERA_DISCORD_WEBHOOK_URL`)は駐車場のジョブ | min 0 の Cloud Run では autoRun が成立しない。S-4 が前提。駐車場用の env は持ち込まない |
 | 持ち込まない env | `SIGNAGE_QUAKE_URL`・`SIGNAGE_QUAKE_TOKEN`(緊急地震速報)、`OPS_PARKING_HEALTH_TOKEN`・`GEMINI_API_KEY`・`PARKING_CAMERA_DISCORD_WEBHOOK_URL`(駐車場) | `SIGNAGE_NOTIFY_*` は一般のサイネージ通知(pin・snapshot)なので持ち込む |
 | イメージ | `cms/Dockerfile` の `runner`(PORT 3000)と `migrator` ステージ。GHCR の両パッケージは public | |
@@ -112,6 +112,7 @@
   - SA の DB ユーザー名はメールから `.gserviceaccount.com` を除いたもの。ログインには `cloudsql.instances.login` 権限が要る。
   - 組み込みユーザーは `cloudsqlsuperuser`(CREATEROLE・CREATEDB・LOGIN)。真の superuser は作れない。
   - データベースの既定では PUBLIC が CONNECT と TEMPORARY を持つ。CONNECT は接続開始時に検査される。owner は既定の権限を REVOKE できる。
+  - 実測(V-1、2026-12-20): 運用者グループのロールへ SET ROLE して bootstrap.sql を 3 データベースに適用でき、2 回目の適用でも owner と ACL は変わらなかった。migrator SA の migrate ジョブ(`cms-staging-migrate`)で `payload migrate` が "Done." で終わり、GRANT 後に runtime SA が `public` の表へ INSERT できた。staging の SA は `payload` の ACL に含まれない。分岐は本設計どおり。
 - **Implications**: ロールの所属(membership)は SQL の GRANT ではなく `database_roles` で Terraform から付ける(PG16 の ADMIN OPTION 制約を避ける)。データベースの owner 変更と CONNECT の整理だけは、運用者が一度だけ実行する bootstrap SQL に残る(V-1 で可否を確認)。
 
 ### Cloud Run: 実行・ジョブ・イメージ・シークレット
@@ -145,6 +146,7 @@
   - provider 4.52.9 には `cloudflare_zone_setting`(単一設定)が無い。`cloudflare_zone_settings_override` のソースは「設定したキーだけを送る」と読めるが、リポジトリのコメントは「全設定を書き戻して失敗した」としており、どちらが正しいかは未検証。
   - 実測(V-0、2026-12-19): `http_request_dynamic_redirect` の entrypoint の GET は 404(ルールセット未作成)で、認証・権限は通った。Single Redirect を作成し、`cloudflare_zone_settings_override` の plan は `always_use_https` の 1 キーだけで、apply も成功した(provider の書き戻し問題は起きなかった)。apply 後、`cms-dev` 以外のホスト(apex・www・dev・cms)の HTTP がクエリを保って 301 で HTTPS へ転送される。cms は本番切替まで旧 CMS を指すため転送対象に含め、本番切替の apply で除外に加える(design の HttpsRedirect)。
   - 観測: `cms-dev` の HTTP は、転送ルールの対象外かつ Always Use HTTPS オフでも Cloudflare が 301 で HTTPS へ転送する(Access アプリが保護するホストのため)。証明書の HTTP 検証への影響は V-3 で確かめる。
+  - 実測(V-3、2026-12-19〜20): ドメインマッピングの作成(2026-12-19 12:14Z)から約 18 時間、`CertificatePending`(challenge data was not visible)のままだった。acme-challenge パスの Access bypass を適用した約 1 時間後(2026-12-20 07:41Z)に `CertificateProvisioned` になった。作成から発行まで約 19.5 時間。発行時点では同じパスの Configuration Rule(ssl flexible)はトークン権限の不足で未作成で、その後に作成した。Cloud Run は存在しない challenge トークンのパスに HTTP で要求すると 302 で HTTPS へ転送する。発行後、サービストークン付きの `https://cms-dev.aramakisai.com/api/health`・`/api/globals/site_settings`・`/admin/login` は 200、サービストークン無しの `/` と `/api/health` は Access のログインへ 302、run.app の URL は 404。
 - **Implications**: Single Redirect の前にトークンへ Single Redirect の Edit を足す(V-0)。Always Use HTTPS は `cloudflare_zone_settings_override` に `always_use_https` だけを書き、plan がその 1 キーだけを変えることを確認する(V-0)。
 
 ### Cloudflare: R2・Access
@@ -271,8 +273,8 @@
 - ドメインマッピングは Preview・asia-northeast1 で高遅延の既知問題 — 6.8 の実測と、6.9 のロードバランサ構成を design に用意する。
 - 接続数の上限(既定 25)— 接続予算表で各利用者の上限を固定し、最大インスタンス数は実測後に確定する。
 - Cloudflare を経由しない直接到達 — ステージングは JWT 検証で止める。本番はログイン rate limit(G-6)を迂回されうる。ロードバランサ + Cloud Armor で Cloudflare の IP に絞る案は常時費用が掛かるため、ユーザー判断点にする。
-- Infisical の終了が他 spec(S-6 等)の撤去完了に依存 — 5.12 の終了条件を明記し、CMS の切替(9.6)は待たない順序にする。
-- 切替時点で S-3(SMTP)と S-4(ジョブ)が未完了だと、招待メールと purge が止まる — 切替の開始条件にする。
+- Infisical の終了は旧基盤の停止に依存するため S-6 legacy-infra-decommission が担い、CMS の切替(9.6)はそれを待たない。
+- S-4(ジョブ)が入るまで、招待メールの送信と purge は実行されずキューに残る — 他 spec の完了は待たずに切り替える。切替時点の SMTP は既存の docker-mailserver の値を引き継ぐため、S-3 も待たない。
 - 公開リポジトリの Actions ログへの漏えい — エクスポート・更新のワークフローはデータ・値を出力しない。値は Secret Manager からマスク付きで取得する。
 - 工数・リスクの目安(gap 分析時点): 全体 XL / High。要件 3・5・6・12 が High。
 

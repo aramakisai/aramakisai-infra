@@ -33,7 +33,7 @@ locals {
     S3_PREFIX   = "payload-uploads"
   }
 
-  # CMS の env 名は AUTHENTIK_* のまま (値は Zitadel の OIDC クライアント)
+  # AUTHENTIK_* は旧イメージに戻せるよう残す (値は Zitadel の OIDC クライアント)
   cms_prod_runtime_secrets = {
     PAYLOAD_SECRET                      = "prod_PAYLOAD_SECRET"
     S3_ACCESS_KEY_ID                    = "prod_S3_ACCESS_KEY_ID"
@@ -44,6 +44,9 @@ locals {
     NOREPLY_SMTP_PASSWORD               = "prod_NOREPLY_SMTP_PASSWORD"
     AUTHENTIK_CLIENT_ID                 = "prod_CMS_PROD_OIDC_CLIENT_ID"
     AUTHENTIK_CLIENT_SECRET             = "prod_CMS_PROD_OIDC_CLIENT_SECRET"
+    GOOGLE_CLIENT_ID                    = "prod_GOOGLE_CLIENT_ID"
+    GOOGLE_CLIENT_SECRET                = "prod_GOOGLE_CLIENT_SECRET"
+    ACCESS_EVAL_PRIVATE_KEY             = "prod_ACCESS_EVAL_PRIVATE_KEY"
   }
 }
 
@@ -85,7 +88,6 @@ resource "google_cloud_run_v2_service" "cms_staging" {
           DB_USER          = trimsuffix(google_service_account.cms["cms-staging-runtime"].email, ".gserviceaccount.com")
           DB_POOL_MAX      = "5"
           NODE_ENV         = "production"
-          CMS_JOBS_AUTORUN = "false"
           CMS_PUBLIC_URL   = "https://cms-dev.aramakisai.com"
           CMS_CORS_ORIGINS = "https://cms-dev.aramakisai.com"
 
@@ -288,14 +290,22 @@ resource "google_cloud_run_v2_service" "cms_prod" {
           DB_USER          = trimsuffix(google_service_account.cms["cms-prod-runtime"].email, ".gserviceaccount.com")
           DB_POOL_MAX      = "5"
           NODE_ENV         = "production"
-          CMS_JOBS_AUTORUN = "false"
           CMS_PUBLIC_URL   = "https://cms.aramakisai.com"
           CMS_CORS_ORIGINS = "https://aramakisai.com"
+          CMS_JOBS_INVOKER = google_service_account.cms["cms-prod-scheduler"].email
 
           CLOUDFLARE_ZONE_ID   = local.tf_inputs.cloudflare_zone_id
           SIGNAGE_NOTIFY_URL   = "https://aramakisai.com/api/signage/notify"
           AUTHENTIK_ISSUER_URL = "https://idp.aramakisai.com"
           SMTP_HOST            = "mail.aramakisai.com"
+
+          GOOGLE_COMMITTEE_GROUP = var.gcp_committee_group
+          CF_ACCESS_TEAM_DOMAIN  = "summer-smoke-c298.cloudflareaccess.com"
+          STAFF_CALLBACK_URLS = join(",", [
+            "https://aramakisai.com/staff/auth/callback",
+            "https://dev.aramakisai.com/staff/auth/callback",
+            "https://aramakisai-web-dev.aramakisai.workers.dev/staff/auth/callback",
+          ])
         })
         content {
           name  = env.key

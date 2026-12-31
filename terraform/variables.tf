@@ -202,6 +202,12 @@ variable "gcp_operators_group" {
   default     = "system@aramakisai.com"
 }
 
+variable "gcp_committee_group" {
+  description = "委員全員のグループのメールアドレス (CMS の Google ログインの所属判定)。グループは管理コンソールで作る"
+  type        = string
+  default     = "committee@aramakisai.com"
+}
+
 variable "cms_staging_image" {
   description = "cms-staging サービスの初回イメージ (GHCR の main 最新を digest 固定)。作成後は CI が更新する"
   type        = string

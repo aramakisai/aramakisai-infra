@@ -79,7 +79,7 @@ customRules:
     # upstreamが用意するuser_known_contact_k8s_api_server_activities (既定never_true) を上書きして除外する。
     # CNPGはoperatorだけでなく各postgresポッド自体が持つインスタンスマネージャ(proc.name=manager)も
     # リーダー選出・ステータス同期のためk8s APIへ定常アクセスするため、合わせて除外する。
-    # mailserver-backup-healthcheck / vaultwarden-rbac-sync (docker.io/alpine/k8s) は
+    # vaultwarden-rbac-sync (docker.io/alpine/k8s) は
     # prod 内で kubectl get/patch を定期実行する正常動作のため除外する。
     # ops-dashboard の collector (python) は 2 分ごとに k8s API を読む定常動作のため除外する。
     # k3s (API server) の再起動時は各コントローラが一斉に再接続するため、ns とイメージで限定して除外する。
