@@ -1,0 +1,13 @@
+---
+# メール関連のZitadelリソース削除のみ。zitadel-resources.yml (出展団体CSV等の一括投入) は
+# 経由しない。
+# 本番は ZITADEL_EXTERNAL_DOMAIN=idp.aramakisai.com の指定が必須: infisical run --env=prod -- env ZITADEL_EXTERNAL_DOMAIN=idp.aramakisai.com ansible-playbook -i ansible/inventory/tailscale.yml ansible/playbooks/zitadel-mail-absent.yml
+- name: Zitadelメール関連リソース削除
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: zitadel-bootstrapロールの_mail_absentタスクを実行
+      ansible.builtin.include_role:
+        name: zitadel-bootstrap
+        tasks_from: _mail_absent
