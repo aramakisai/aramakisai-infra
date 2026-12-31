@@ -24,7 +24,7 @@ cloudflared はコンテナではなくホストで動かすため、`localhost`
 - メトリクス: `127.0.0.1:20242` (`/ready` が 200 なら接続済み)
 - 自動更新は無効 (`--no-autoupdate`)。cloudflared を更新したら `sudo systemctl restart cloudflared-v2` を実行する
 
-トークンは Cloudflare Zero Trust の Tunnel 画面のインストール用コマンド、または `terraform output -raw server_tunnel_token` で取得する。Tunnel 画面でトークンを再発行 (Refresh / Rotate) しない (Terraform の定義と一致しなくなる)。`cloudflared service install` は使わない (旧 `cloudflared.service` を上書きする)。
+トークンは Cloudflare Zero Trust の Tunnel 画面のインストール用コマンド、または `terraform output -raw server_tunnel_token` で取得する。Tunnel 画面でトークンを再発行 (Refresh / Rotate) しない (Terraform の定義と一致しなくなる)。`cloudflared service install` は使わない (`cloudflared-v2.service` とは別のユニット `cloudflared.service` を扱うため)。
 
 ## 状態の確認
 
@@ -39,20 +39,19 @@ sudo journalctl -u cloudflared-v2 --no-pager | tail -20
 curl -s -o /dev/null -w '%{http_code}\n' https://arachan-bot.aramakisai.com/
 ```
 
-公開 URL が 530 / 1016 のときは、cloudflared が Tunnel に接続できていない。上から順に確認する。
+公開 URL がエラーを返すときは、番号で切り分ける。
+
+| エラー | 状態 | 確認すること |
+|---|---|---|
+| 530 / 1033 | cloudflared が Tunnel に接続できていない | `cloudflared-v2` の稼働、`/ready`、ログ |
+| 530 / 1016 | DNS の CNAME 先を解決できない | DNS レコードの向き先と、Tunnel `aramakisai-server-v2` の存在 |
+| 502 | Tunnel は接続済みだが、cloudflared から Traefik に届かない | `coolify-proxy` の稼働 (`docker ps --filter name=coolify-proxy`) と `localhost:80` の応答 |
 
 ## ホスト名を追加するとき
 
-1. Coolify でアプリにホスト名を設定する
+1. Coolify でアプリにホスト名を設定し、サーバー上で `cloudflared-v2` の `/ready` と、`Host` ヘッダーに新しいホスト名を付けた `http://localhost:80/` がどちらも 200 を返すことを確かめる
 2. `terraform/tunnel.tf` の `server` に ingress を、`terraform/dns.tf` に proxied CNAME (`${cloudflare_zero_trust_tunnel_cloudflared.server.id}.cfargotunnel.com`) を追加して PR を出す
-3. マージ後に `terraform apply` し、上の確認コマンドで 200 を確かめる
+3. 1 の確認が済んでからマージする。マージすると `terraform-apply.yml` が自動で適用するため、サーバー側の準備が済んでいないとエラーのまま公開される (削除・置換を含む plan は自動適用されないので、内容を確認して手元で `terraform apply` する)
+4. 新しいホスト名の公開 URL が 200 を返すことを確かめる
 
 Coolify の管理画面 (8000 番) と 8080 番は Tunnel に載せない (サーバーを操作できる画面が公開される)。
-
-## 移行の記録 (2026-12)
-
-手作業で作成した Tunnel `aramakisai-server` を #477 で Terraform 管理の `aramakisai-server-v2` に置き換えた。DNS の切り替え (`allow_overwrite`) が新しい cloudflared の起動より先に他の変更とまとめて apply され、bot が 530 で停止した。新しい cloudflared を起動して復旧した。
-
-教訓: 別サーバー側の起動が必要な DNS 変更は、サーバー側の準備が済んでから PR をマージする。`-target` による段階的な apply を前提にしない (通常運用では `-target` なしでまとめて apply する)。
-
-旧 Tunnel の cloudflared (`cloudflared.service`) は停止・無効化済み。旧 Tunnel 本体は Cloudflare 上で別途削除する。
