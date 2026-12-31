@@ -1,0 +1,102 @@
+---
+# メール関連リソース (SMTP Email Provider・noreply user・machine user・OIDC app) を
+# 検索して削除する。無ければ何もしない。
+# 単独実行できるよう、zitadel-resources.yml 全体 (出展団体CSVの再投入を伴う) を経由せず
+# ansible/playbooks/zitadel-mail-absent.yml から呼ぶ。
+
+- name: リソース定義を読み込み (zitadel_mail_absent)
+  ansible.builtin.include_vars: resources.yml
+
+- name: 必須変数を検証
+  ansible.builtin.assert:
+    that:
+      - zitadel_admin_pat is defined
+      - zitadel_admin_pat | length > 0
+    fail_msg: >-
+      zitadel_admin_pat を解決できませんでした。
+      `infisical run --env=prod -- ansible-playbook ...`で実行してください。
+
+- name: Email Providerを検索
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_method: POST
+    zitadel_api_path: /admin/v1/email/_search
+    zitadel_api_body: {}
+    zitadel_api_label: "search email providers"
+
+- name: 削除対象のEmail Providerを退避
+  ansible.builtin.set_fact:
+    _zitadel_mail_absent_providers: >-
+      {{ (zitadel_api_result.body.result | default([]))
+         | selectattr('description', 'defined')
+         | selectattr('description', 'equalto', zitadel_mail_absent.email_provider_description)
+         | list }}
+  no_log: true
+
+# 有効なProviderは削除できないため先に無効化する。無効済みは400で、そのまま削除へ進める。
+- name: Email Providerを無効化
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_allow_status: [400]
+    zitadel_api_method: POST
+    zitadel_api_path: "/admin/v1/email/{{ _zitadel_mail_absent_providers[0].id }}/_deactivate"
+    zitadel_api_label: "deactivate email provider"
+  when: _zitadel_mail_absent_providers | length > 0
+
+- name: Email Providerを削除
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_method: DELETE
+    zitadel_api_path: "/admin/v1/email/{{ _zitadel_mail_absent_providers[0].id }}"
+    zitadel_api_label: "delete email provider"
+  when: _zitadel_mail_absent_providers | length > 0
+
+- name: Userを削除
+  ansible.builtin.include_tasks: _mail_absent_user.yml
+  loop: "{{ zitadel_mail_absent.users }}"
+  loop_control:
+    loop_var: _zitadel_mail_absent_user
+    label: "{{ _zitadel_mail_absent_user }}"
+
+- name: Projectを検索
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_method: POST
+    zitadel_api_path: /management/v1/projects/_search
+    zitadel_api_body:
+      query: { offset: "0", limit: 100 }
+      queries:
+        - nameQuery: { name: "{{ zitadel_project_name }}", method: TEXT_QUERY_METHOD_EQUALS }
+    zitadel_api_label: "search project {{ zitadel_project_name }}"
+
+- name: Project検索結果を退避
+  ansible.builtin.set_fact:
+    _zitadel_mail_absent_projects: "{{ zitadel_api_result.body.result | default([]) }}"
+  no_log: true
+
+- name: OIDC Applicationを削除
+  ansible.builtin.include_tasks: _mail_absent_app.yml
+  loop: "{{ zitadel_mail_absent.oidc_apps }}"
+  loop_control:
+    loop_var: _zitadel_mail_absent_app
+    label: "{{ _zitadel_mail_absent_app }}"
+  when: _zitadel_mail_absent_projects | length > 0
+
+# 有効なProviderが無いときAPIは404を返す。
+- name: 有効なEmail Providerを取得
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_allow_status: [404]
+    zitadel_api_method: GET
+    zitadel_api_path: /admin/v1/email
+    zitadel_api_label: "get active email provider"
+
+- name: 有効なEmail Providerが削除対象でないことを確認
+  ansible.builtin.assert:
+    that:
+      - >-
+        zitadel_api_result.status == 404
+        or (zitadel_api_result.body.config.description | default(''))
+        != zitadel_mail_absent.email_provider_description
+    fail_msg: "削除対象のEmail Providerが有効なまま残っています: {{ zitadel_api_result.status }}"
+  no_log: true

@@ -67,7 +67,7 @@
 - name: prod向けの送信メール確認を促す
   ansible.builtin.debug:
     msg: >-
-      {{ 'send_email=true (--send-email付与、招待メールを実送信した。SMTP設定(ansible/playbooks/zitadel-smtp.yml)が本番Zitadelに投入済みであることが前提)'
+      {{ 'send_email=true (--send-email付与、招待メールを実送信した。SMTP設定が本番Zitadelに投入済みであることが前提)'
          if (zitadel_cutover_invite_send_email | default(false) | bool)
          else 'send_email=false (--send-emailなし、returnCodeモードでメール送信は行っていない)' }}
   when: zitadel_cutover_target_env == 'prod'

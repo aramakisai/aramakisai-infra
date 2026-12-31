@@ -1,0 +1,24 @@
+---
+# _zitadel_mail_absent_user: userName。human / machine のどちらでも userName 検索で見つかる。
+- name: "Userを検索: {{ _zitadel_mail_absent_user }}"
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_method: POST
+    zitadel_api_path: /management/v1/users/_search
+    zitadel_api_body:
+      queries:
+        - userNameQuery: { userName: "{{ _zitadel_mail_absent_user }}", method: TEXT_QUERY_METHOD_EQUALS }
+    zitadel_api_label: "search user {{ _zitadel_mail_absent_user }}"
+
+# vars は遅延評価で、削除の _api_call が zitadel_api_result を上書きするため先に退避する
+- name: Userを検索結果から退避
+  ansible.builtin.set_fact:
+    _zitadel_mail_absent_user_id: "{{ ((zitadel_api_result.body.result | default([])) | first | default({})).id | default('') }}"
+
+- name: "Userを削除: {{ _zitadel_mail_absent_user }}"
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_method: DELETE
+    zitadel_api_path: "/v2/users/{{ _zitadel_mail_absent_user_id }}"
+    zitadel_api_label: "delete user {{ _zitadel_mail_absent_user }}"
+  when: _zitadel_mail_absent_user_id | length > 0

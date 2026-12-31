@@ -139,7 +139,7 @@
 # ------------------------------------------------------------
 # 6. Machine User + PAT + org_member/instance_member
 # ------------------------------------------------------------
-- name: Machine User (Dovecot / Invite Recovery SA)を投入
+- name: Machine User (Invite Recovery SA等)を投入
   ansible.builtin.include_tasks: _machine_user_pat.yml
   loop: "{{ zitadel_machine_users }}"
   loop_control:
@@ -167,19 +167,13 @@
     label: "{{ zitadel_exhibitor_item.email }}"
 
 # ------------------------------------------------------------
-# 8. Email Provider (SMTP、招待コード発行のメール送信に使用)
+# 8. メール関連リソースの削除 (Email Provider・noreply user・dovecot-lua-auth・roundcube)
 # ------------------------------------------------------------
-- name: SMTP Email Providerを投入
-  ansible.builtin.include_tasks: _smtp_config.yml
+- name: メール関連リソースを削除
+  ansible.builtin.include_tasks: _mail_absent.yml
 
 # ------------------------------------------------------------
-# 9. noreply送信用Human User (Dovecot Lua Auth BridgeのSMTP submission認証対象)
-# ------------------------------------------------------------
-- name: noreply SMTP Userを投入
-  ansible.builtin.include_tasks: _noreply_smtp_user.yml
-
-# ------------------------------------------------------------
-# 10. 言語 (既定言語・許可言語) と自己登録の禁止
+# 9. 言語 (既定言語・許可言語) と自己登録の禁止
 # ------------------------------------------------------------
 - name: インスタンスの言語設定とログインポリシーを投入
   ansible.builtin.include_tasks: _instance_locale.yml

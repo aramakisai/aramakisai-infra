@@ -56,14 +56,6 @@ zitadel_oidc_apps:
     infisical_keys:
       client_id: VAULTWARDEN_OIDC_CLIENT_ID_ZITADEL
       client_secret: VAULTWARDEN_OIDC_CLIENT_SECRET_ZITADEL
-  - name: roundcube
-    redirect_uris:
-      - https://webmail.aramakisai.com/index.php/login/oauth
-    post_logout_redirect_uris:
-      - https://webmail.aramakisai.com/
-    # MAIL_OAUTH2_CLIENT_SECRETはauthentik時代からroundcube/mailserver両方が参照する既存キーのため、
-    # 上書きせず別名の新規キーに保存する。
-    infisical_hint: "ROUNDCUBE_OIDC_CLIENT_ID / MAIL_OAUTH2_CLIENT_SECRET_ZITADEL (新設、旧MAIL_OAUTH2_CLIENT_SECRETは上書きしない)"
   - name: cloudflare-access
     # コールバック先はCloudflare Zero Trust側固定。terraform/access.tfのCloudflare Access
     # IdP登録(zitadel_cf_access_client_id/secret変数)がこのアプリのclient_id/secretを
@@ -135,38 +127,8 @@ zitadel_branding_logo_dark: "{{ zitadel_branding_dir }}/aramakisai_W.png"
 zitadel_branding_favicon: "{{ zitadel_branding_dir }}/favicon.png"
 
 # machine_user + PAT + (org_member|instance_member) の組。旧
-# terraform/zitadel_dovecot_auth.tf・terraform/zitadel_recovery_sa.tfに対応。
-# 招待コード発行(task9.4 Step3)のメール送信に使うSMTP設定 (旧authentik/現Directus/
-# Vaultwardenと共通のmailserver自体を配送基盤として使う。外部リレーは使わない
-# (2026-07-01にResendリレー廃止済み))。パスワードは既存Infisicalキー
-# NOREPLY_SMTP_PASSWORDをそのまま流用する(新規キー不要)。
-zitadel_smtp_config:
-  host: mail.aramakisai.com
-  # Zitadelのtls=trueは暗黙TLSを先に試しSTARTTLSへフォールバックする実装のため、
-  # 587だと毎回平文ポートへTLS ClientHelloを送りmail.logにnon-SMTP commandが出る。
-  port: 465
-  tls: true
-  username: noreply@aramakisai.com
-  sender_address: noreply@aramakisai.com
-  sender_name: 荒牧祭実行委員会
-  description: aramakisai-noreply-smtp
-  infisical_hint: "NOREPLY_SMTP_PASSWORD (既存キー、Authentik/Vaultwardenと共通利用)"
-
-# Dovecot Lua Auth Bridge (SMTP submission:587認証) がSession API経由で照会する
-# human user。上記zitadel_smtp_configのusername/passwordと必ず一致させること。
-zitadel_noreply_smtp_user:
-  username: noreply@aramakisai.com
-  given_name: Aramakisai
-  family_name: Noreply
-  infisical_hint: "NOREPLY_SMTP_PASSWORD (zitadel_smtp_configと共通利用)"
-
+# terraform/zitadel_recovery_sa.tfに対応。
 zitadel_machine_users:
-  - user_name: dovecot-lua-auth
-    name: Dovecot Lua Auth Bridge
-    description: "Session API(認証委譲) + Management API user grant read only"
-    member_scope: instance # zitadel_instance_member (Admin API)
-    roles: ["IAM_LOGIN_CLIENT"]
-    infisical_hint: "DOVECOT_ZITADEL_AUTH_PAT (要新設)"
   - user_name: invite-recovery-sa
     name: Invite Recovery Service Account
     description: "招待発行用SA: ユーザー作成・閲覧・更新・パスワードリセット・招待コード発行 (ORG_USER_MANAGERのみ、IAM_OWNER不要)"
@@ -187,3 +149,12 @@ zitadel_allowed_languages: [ja]
 # ログインポリシーのallowRegister (招待なしの自己登録)。インスタンス既定と、org専用ポリシーが
 # ある場合はその両方に適用する。
 zitadel_login_allow_register: false
+
+# 存在してはならないメール関連リソース (tasks/_mail_absent.yml が検索して削除する)。
+zitadel_mail_absent:
+  email_provider_description: aramakisai-noreply-smtp
+  users:
+    - noreply@aramakisai.com
+    - dovecot-lua-auth
+  oidc_apps:
+    - roundcube

@@ -1,0 +1,25 @@
+---
+# _zitadel_mail_absent_app: OIDC app 名。_mail_absent.yml が Project 検索結果を退避してから呼ぶ。
+- name: "OIDC Appを検索: {{ _zitadel_mail_absent_app }}"
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_method: POST
+    zitadel_api_path: "/management/v1/projects/{{ _zitadel_mail_absent_projects[0].id }}/apps/_search"
+    zitadel_api_body:
+      query: { offset: "0", limit: 100 }
+      queries:
+        - nameQuery: { name: "{{ _zitadel_mail_absent_app }}", method: TEXT_QUERY_METHOD_EQUALS }
+    zitadel_api_label: "search app {{ _zitadel_mail_absent_app }}"
+
+# vars は遅延評価で、削除の _api_call が zitadel_api_result を上書きするため先に退避する
+- name: OIDC Appを検索結果から退避
+  ansible.builtin.set_fact:
+    _zitadel_mail_absent_app_id: "{{ ((zitadel_api_result.body.result | default([])) | first | default({})).id | default('') }}"
+
+- name: "OIDC Appを削除: {{ _zitadel_mail_absent_app }}"
+  ansible.builtin.include_tasks: _api_call.yml
+  vars:
+    zitadel_api_method: DELETE
+    zitadel_api_path: "/management/v1/projects/{{ _zitadel_mail_absent_projects[0].id }}/apps/{{ _zitadel_mail_absent_app_id }}"
+    zitadel_api_label: "delete app {{ _zitadel_mail_absent_app }}"
+  when: _zitadel_mail_absent_app_id | length > 0

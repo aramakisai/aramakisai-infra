@@ -1,6 +1,6 @@
 ---
 # zitadel_mu_item: {user_name, name, description, member_scope(instance|org), roles, infisical_hint}
-# 旧terraform/zitadel_dovecot_auth.tf・terraform/zitadel_recovery_sa.tfに対応。
+# 旧terraform/zitadel_recovery_sa.tfに対応。
 
 - name: "Machine Userを検索: {{ zitadel_mu_item.user_name }}"
   ansible.builtin.include_tasks: _api_call.yml
