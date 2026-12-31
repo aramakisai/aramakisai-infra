@@ -20,12 +20,6 @@ output "tunnel_token" {
   sensitive   = true
 }
 
-output "healthchecksio_mailserver_backup_ping_url" {
-  description = "Healthchecks.io mailserver-backup check の ping URL (Infisical の HEALTHCHECKS_MAILSERVER_BACKUP_PING_URL へ反映 / 機密情報)"
-  value       = healthchecksio_check.mailserver_backup.ping_url
-  sensitive   = true
-}
-
 output "healthchecksio_festival_monitor_ping_url" {
   description = "Healthchecks.io festival-monitor check の ping URL (Infisical の HEALTHCHECKS_FESTIVAL_MONITOR_PING_URL へ反映 / 機密情報)"
   value       = healthchecksio_check.festival_monitor.ping_url
