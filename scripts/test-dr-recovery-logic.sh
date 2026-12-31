@@ -169,16 +169,6 @@ assert_eq "サーバー作成を含まない (既に存在) -> NG" 1 $?
 plan_scope_ok "$(plan "$(rc "${SRV}" '["no-op"]')")" prod-node-1
 assert_eq "変更なし -> NG" 1 $?
 
-DNS_OK=$(plan "$(rc cloudflare_record.mail_prod_node_1 '["delete","create"]')" "$(rc cloudflare_record.mail_prod_node_1_ipv4 '["update"]')" \
-  "$(rc hcloud_rdns.mail_ipv4 '["create"]')" "$(rc hcloud_rdns.mail_ipv6 '["update"]')" "$(rc "${KEY}" '["delete","create"]')" "$(rc "${SRV}" '["no-op"]')")
-scope_mail_dns "${DNS_OK}"; assert_eq "メール 4 リソースの update/replace/create のみ -> OK" 0 $?
-scope_mail_dns "$(plan "$(rc cloudflare_record.mail_prod_node_1 '["update"]')" "$(rc cloudflare_record.mx '["update"]')")"
-assert_eq "対象外の DNS レコードが混入 -> NG" 1 $?
-scope_mail_dns "$(plan "$(rc cloudflare_record.mail_prod_node_1 '["update"]')" "$(rc "${SRV}" '["update"]')")"
-assert_eq "サーバーへの変更が混入 -> NG" 1 $?
-scope_mail_dns "$(plan "$(rc hcloud_rdns.mail_ipv4 '["delete"]')")"
-assert_eq "純粋な削除 -> NG" 1 $?
-
 echo ""
 echo "=== tfc_target_apply: スコープ外・失敗時の discard と apply 前フック ==="
 tfc_create_run() { echo "create_run $*" >>"${CALLS}"; echo run-1; }
@@ -216,21 +206,6 @@ tfc_wait_plan() { echo "${PLAN_KIND:-confirmable}"; }
 assert_eq "サーバー作成の plan に変更なし -> 異常終了 (存在するはず)" 1 "$?"
 PLAN_KIND=confirmable
 
-: >"${CALLS}"
-PLAN_JSON="${DNS_OK}"
-(update_mail_dns prod-node-1) >/dev/null 2>&1
-assert_eq "メール DNS/rDNS は 4 アドレスだけを target にした別 run" \
-  "create_run DR recovery: mail DNS/rDNS cloudflare_record.mail_prod_node_1 cloudflare_record.mail_prod_node_1_ipv4 hcloud_rdns.mail_ipv4 hcloud_rdns.mail_ipv6 tfc POST /runs/run-1/actions/apply wait_applied " "$(calls)"
-: >"${CALLS}"
-PLAN_JSON=$(plan "$(rc cloudflare_record.mx '["update"]')")
-(update_mail_dns prod-node-1) >/dev/null 2>&1
-DNS_RC=$?
-assert_eq "メール DNS run のスコープ逸脱 -> 異常終了" 1 "${DNS_RC}"
-assert_eq "メール DNS run のスコープ逸脱 -> discard し apply しない" "1 0" "$(grep -c discard "${CALLS}") $(grep -c apply "${CALLS}")"
-: >"${CALLS}"
-(update_mail_dns prod-node-2) >/dev/null 2>&1
-assert_eq "prod-node-1 以外は DNS 更新しない" "" "$(calls)"
-
 echo ""
 echo "=== refresh_kubeconfig: kube-oidc.sh で OIDC kubeconfig を作る (失敗は return 1、旧ファイルは壊さない) ==="
 KUBE_OIDC="${WORK}/kube-oidc-stub.sh"
@@ -265,12 +240,12 @@ assert_eq "healthy でないのは稼働中クラスターのみ" "zitadel/zitad
 APPS='{"items":[
  {"metadata":{"name":"cms"},"status":{"health":{"status":"Healthy"}}},
  {"metadata":{"name":"vaultwarden"},"status":{"health":{"status":"Progressing"},"resources":[{"kind":"StatefulSet","namespace":"prod","name":"vaultwarden"},{"kind":"Service","namespace":"prod","name":"vw"}]}},
- {"metadata":{"name":"mailserver"},"status":{"health":{"status":"Progressing"},"resources":[{"kind":"StatefulSet","namespace":"prod","name":"mailserver"}]}},
+ {"metadata":{"name":"room-presence"},"status":{"health":{"status":"Progressing"},"resources":[{"kind":"StatefulSet","namespace":"prod","name":"room-presence"}]}},
  {"metadata":{"name":"empty"},"status":{"health":{"status":"Missing"}}}]}'
-assert_eq "未 Healthy の Application" "vaultwarden mailserver empty" "$(argocd_unhealthy_apps "${APPS}" | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "未 Healthy の Application" "vaultwarden room-presence empty" "$(argocd_unhealthy_apps "${APPS}" | tr '\n' ' ' | sed 's/ $//')"
 kubectl_r() { case "$*" in *vaultwarden*) echo 0 ;; *) echo 1 ;; esac; }
 app_is_frozen "${APPS}" vaultwarden; assert_eq "全ワークロード replicas=0 -> 凍結扱い" 0 $?
-app_is_frozen "${APPS}" mailserver; assert_eq "稼働中のワークロードあり -> 凍結扱いにしない" 1 $?
+app_is_frozen "${APPS}" room-presence; assert_eq "稼働中のワークロードあり -> 凍結扱いにしない" 1 $?
 app_is_frozen "${APPS}" empty; assert_eq "ワークロード不明 -> 凍結扱いにしない" 1 $?
 
 echo ""
@@ -331,7 +306,7 @@ record() { :; }
 init_record() { :; }
 ts_devices() { echo "${TS_JSON}"; }
 kubectl_r() { return "${KUBECTL_RC}"; }
-for fn in refresh_kubeconfig recreate_node update_mail_dns poweron_node run_ansible wait_tailscale_registered wait_k3s_ready \
+for fn in refresh_kubeconfig recreate_node poweron_node run_ansible wait_tailscale_registered wait_k3s_ready \
   repair_bootstrap_secrets wait_argocd_healthy wait_cnpg_healthy; do
   eval "${fn}() { echo ${fn} >>\"\${CALLS}\"; }"
 done
@@ -355,7 +330,7 @@ set_world running "${ONLINE}" 0 0
 assert_eq "生存シグナルあり -> 停止しインフラ操作なし" "rc=1 refresh_kubeconfig " "$(run_main)"
 set_world absent "${OFFLINE}" 1 1
 assert_eq "不在 -> 再作成 -> メール DNS -> 接続待機 -> ansible -> 修復と待機" \
-  "rc=0 refresh_kubeconfig recreate_node update_mail_dns wait_tailscale_registered run_ansible refresh_kubeconfig ${TAIL}" "$(run_main)"
+  "rc=0 refresh_kubeconfig recreate_node wait_tailscale_registered run_ansible refresh_kubeconfig ${TAIL}" "$(run_main)"
 set_world off "${OFFLINE}" 1 1
 assert_eq "停止 -> 電源投入 -> Ready 確認のみ (Ansible・再作成なし)" \
   "rc=0 refresh_kubeconfig poweron_node wait_tailscale_registered wait_k3s_ready ${TAIL}" "$(run_main)"
@@ -398,16 +373,16 @@ set_world absent "${OFFLINE}" 1 1
 for fn in wait_tailscale_registered run_ansible refresh_kubeconfig repair_bootstrap_secrets wait_argocd_healthy; do
   eval "${fn}() { echo ${fn} >>\"\${CALLS}\"; return 1; }"
 done
-assert_eq "Tailscale 待機の失敗で Ansible に進まない" "rc=1 refresh_kubeconfig recreate_node update_mail_dns wait_tailscale_registered " "$(run_main)"
+assert_eq "Tailscale 待機の失敗で Ansible に進まない" "rc=1 refresh_kubeconfig recreate_node wait_tailscale_registered " "$(run_main)"
 wait_tailscale_registered() { echo wait_tailscale_registered >>"${CALLS}"; }
-assert_eq "Ansible の失敗で待機に進まない" "rc=1 refresh_kubeconfig recreate_node update_mail_dns wait_tailscale_registered run_ansible " "$(run_main)"
+assert_eq "Ansible の失敗で待機に進まない" "rc=1 refresh_kubeconfig recreate_node wait_tailscale_registered run_ansible " "$(run_main)"
 run_ansible() { echo run_ansible >>"${CALLS}"; }
 refresh_kubeconfig() { echo refresh_kubeconfig >>"${CALLS}"; return 1; }
-assert_eq "bootstrap 後の kubeconfig 再生成の失敗で Secret 修復に進まない" "rc=1 refresh_kubeconfig recreate_node update_mail_dns wait_tailscale_registered run_ansible refresh_kubeconfig " "$(run_main)"
+assert_eq "bootstrap 後の kubeconfig 再生成の失敗で Secret 修復に進まない" "rc=1 refresh_kubeconfig recreate_node wait_tailscale_registered run_ansible refresh_kubeconfig " "$(run_main)"
 refresh_kubeconfig() { echo refresh_kubeconfig >>"${CALLS}"; }
-assert_eq "Secret 修復の失敗で待機に進まない" "rc=1 refresh_kubeconfig recreate_node update_mail_dns wait_tailscale_registered run_ansible refresh_kubeconfig repair_bootstrap_secrets " "$(run_main)"
+assert_eq "Secret 修復の失敗で待機に進まない" "rc=1 refresh_kubeconfig recreate_node wait_tailscale_registered run_ansible refresh_kubeconfig repair_bootstrap_secrets " "$(run_main)"
 repair_bootstrap_secrets() { echo repair_bootstrap_secrets >>"${CALLS}"; }
-assert_eq "ArgoCD 待機の失敗で CNPG 待機に進まない" "rc=1 refresh_kubeconfig recreate_node update_mail_dns wait_tailscale_registered run_ansible refresh_kubeconfig repair_bootstrap_secrets wait_argocd_healthy " "$(run_main)"
+assert_eq "ArgoCD 待機の失敗で CNPG 待機に進まない" "rc=1 refresh_kubeconfig recreate_node wait_tailscale_registered run_ansible refresh_kubeconfig repair_bootstrap_secrets wait_argocd_healthy " "$(run_main)"
 
 echo ""
 echo "=== 外部コマンドの未スタブ呼び出しがないこと ==="

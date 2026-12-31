@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # DR Recovery ローカル統合テスト
 #
-# recovery.sh の自己修復ステップ (Step6a, Step6b) を
+# recovery.sh の自己修復ステップ (Step6a) を
 # k3d クラスターに対して検証する。
 #
 # Steps 2-5 (Tailscale/TFC/Ansible/VolSync) は実インフラが必要なため
@@ -134,8 +134,7 @@ install_operators() {
 
   # Helm repo 追加
   helm repo add cnpg https://cloudnative-pg.github.io/charts 2>/dev/null || true
-  helm repo add jetstack https://charts.jetstack.io 2>/dev/null || true
-  helm repo update cnpg jetstack 2>/dev/null || true
+  helm repo update cnpg 2>/dev/null || true
 
   # CNPG operator (CNPG CRD 提供)
   if ! helm --kubeconfig="${KUBECONFIG_FILE}" list -n cnpg-system 2>/dev/null | grep -q cloudnative-pg; then
@@ -149,21 +148,6 @@ install_operators() {
       --timeout 120s
   else
     log "CNPG operator は既にインストール済み"
-  fi
-
-  # cert-manager (Step6b の Certificate CRD提供)
-  if ! helm --kubeconfig="${KUBECONFIG_FILE}" list -n cert-manager 2>/dev/null | grep -q cert-manager; then
-    log "cert-manager をインストールします (v1.16.x)"
-    helm install cert-manager jetstack/cert-manager \
-      --kubeconfig="${KUBECONFIG_FILE}" \
-      --namespace cert-manager \
-      --create-namespace \
-      --version "v1.16.*" \
-      --set installCRDs=true \
-      --wait \
-      --timeout 120s
-  else
-    log "cert-manager は既にインストール済み"
   fi
 
   # テスト用 namespace 作成
@@ -275,53 +259,6 @@ EOF
 }
 
 # ============================================================
-# Step6b テスト: mail-tls 証明書の自己修復 (apply パス)
-# ============================================================
-
-test_step6b() {
-  log ""
-  log "=== Test: Step6b - mail-tls Certificate apply ==="
-
-  # 前提: Certificate CRD が存在することを確認
-  if ! kubectl_r get crd certificates.cert-manager.io &>/dev/null; then
-    test_skip "Step6b: cert-manager CRD が未インストール (install_operators を先に実行)"
-    return
-  fi
-
-  # mail-tls Secret が存在しないことを確認
-  kubectl_r delete secret mail-tls -n prod 2>/dev/null || true
-  local secret_exists
-  secret_exists=$(kubectl_r get secret mail-tls -n prod --ignore-not-found 2>/dev/null || true)
-  assert_empty "Step6b 前: mail-tls Secret が存在しない" "$secret_exists"
-
-  # certificate.yaml を apply (Step6b の apply ロジックと同一)
-  kubectl_r apply -f "${REPO_ROOT}/gitops/manifests/prod/mailserver/certificate.yaml"
-
-  # Certificate CR が作成されていることを確認
-  local cert_name
-  cert_name=$(kubectl_r get certificate mail-tls -n prod \
-    -o jsonpath='{.metadata.name}' 2>/dev/null || true)
-  assert_eq "Step6b: Certificate CR が作成された" "$cert_name" "mail-tls"
-
-  # Certificate の issuerRef が正しいことを確認
-  local issuer
-  issuer=$(kubectl_r get certificate mail-tls -n prod \
-    -o jsonpath='{.spec.issuerRef.name}' 2>/dev/null || true)
-  assert_eq "Step6b: issuerRef が letsencrypt-prod" "$issuer" "letsencrypt-prod"
-
-  # 冪等性テスト: 再 apply しても同じ結果
-  kubectl_r apply -f "${REPO_ROOT}/gitops/manifests/prod/mailserver/certificate.yaml" 2>/dev/null
-  local cert_after
-  cert_after=$(kubectl_r get certificate mail-tls -n prod \
-    -o jsonpath='{.metadata.name}' 2>/dev/null || true)
-  assert_eq "Step6b 冪等性: 再 apply 後も Certificate が存在" "$cert_after" "mail-tls"
-
-  # Note: 実際の Let's Encrypt 証明書発行には Cloudflare DNS-01 が必要なため
-  # mail-tls Secret の生成は本テスト環境では行わない
-  log "  Note: Let's Encrypt 証明書発行には prod 環境での実行が必要"
-}
-
-# ============================================================
 # Step7末尾 テスト: directus-db リストア確認ログ
 # ============================================================
 
@@ -392,7 +329,6 @@ main() {
   setup_cluster
   install_operators
   test_step6a
-  test_step6b
   test_step7_tail
 
   log ""
@@ -402,7 +338,6 @@ main() {
   log ""
   log "ローカルで検証済み:"
   log "  ✓ Step6a - infisical-auth / Deploy Key 空チェックと自己修復"
-  log "  ✓ Step6b - mail-tls Certificate CR apply (冪等性含む)"
   log "  ✓ Step7末尾 - directus-db リストア確認ログ (フォールバック含む)"
   log ""
   log "メンテナンスウィンドウで E2E 検証が必要:"

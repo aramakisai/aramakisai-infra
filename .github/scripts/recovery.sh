@@ -56,7 +56,6 @@ TFC_API="https://app.terraform.io/api/v2"
 ENDPOINTS=(
   "https://idp.aramakisai.com"
   "https://argocd.aramakisai.com"
-  "https://webmail.aramakisai.com"
 )
 
 DR_ISSUE=""
@@ -64,14 +63,6 @@ TFC_PENDING_RUN=""
 SSH_KEY_FILE=""
 TFC_SCOPE_NODE=""
 TFC_RESULT=""
-
-# サーバー作成後に追従が必要な (prod-node-1 のアドレスを参照する) メール用リソース
-MAIL_DNS_ADDRS=(
-  "cloudflare_record.mail_prod_node_1"
-  "cloudflare_record.mail_prod_node_1_ipv4"
-  "hcloud_rdns.mail_ipv4"
-  "hcloud_rdns.mail_ipv6"
-)
 
 kubectl_r() { kubectl --kubeconfig="${KUBECONFIG_FILE}" "$@"; }
 
@@ -302,22 +293,7 @@ plan_scope_ok() {
   ' >/dev/null
 }
 
-# plan の変更が指定アドレス (と依存する auth key) の create/update/置換だけで、純粋な削除を含まないかを検査する。
-# 引数: plan JSON, 許可アドレス...
-plan_scope_addrs() {
-  local json="$1" allowed
-  shift
-  allowed=$(printf '%s\n' "$@" | jq -R . | jq -cs .)
-  echo "${json}" | jq -e --argjson allowed "${allowed}" '
-    [.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"])] as $c
-    | ([$c[] | select(((.address as $a | $allowed | index($a)) == null)
-                      and .address != "tailscale_tailnet_key.k3s_nodes")] | length == 0)
-      and ([$c[] | select(.change.actions == ["delete"])] | length == 0)
-  ' >/dev/null
-}
-
 scope_server_create() { plan_scope_ok "$1" "${TFC_SCOPE_NODE}"; }
-scope_mail_dns() { plan_scope_addrs "$1" "${MAIL_DNS_ADDRS[@]}"; }
 
 # redacted 版でも resource_changes のアドレスと actions は含まれ、機微な値は含まれない
 tfc_plan_json() {
@@ -388,16 +364,6 @@ recreate_node() {
   tfc_target_apply "server ${TFC_SCOPE_NODE}" scope_server_create delete_stale_tailscale_devices \
     "hcloud_server.nodes[\"${TFC_SCOPE_NODE}\"]"
   [[ "${TFC_RESULT}" == "applied" ]] || die "plan に変更がありません。サーバーは存在するはずです"
-}
-
-# 新サーバーの IP に A/AAAA と rDNS を追従させる。メール用リソースだけを対象にした別 run にする。
-update_mail_dns() {
-  local node="$1"
-  if [[ "${node}" != "prod-node-1" ]]; then
-    log "${node} はメール用アドレスの対象ではないため DNS/rDNS 更新をスキップします"
-    return 0
-  fi
-  tfc_target_apply "mail DNS/rDNS" scope_mail_dns "" "${MAIL_DNS_ADDRS[@]}"
 }
 
 poweron_node() {
@@ -546,8 +512,6 @@ wait_argocd_healthy() {
     done
     [[ "${#pending[@]}" -eq 0 && "$(echo "${json}" | jq '.items | length')" -gt 0 ]] \
       && { log "凍結中を除く全 ArgoCD Application が Healthy です"; return 0; }
-    # mail-tls は cert-manager の sync 順に依存して欠け、mailserver が止まることがある
-    repair_mail_tls
     ((elapsed >= timeout)) && die "ArgoCD の Healthy 待機がタイムアウトしました (未 Healthy: ${pending[*]:-なし})"
     log "Healthy でない Application: ${pending[*]:-(一覧取得待ち)} (${elapsed}s)"
     sleep 30
@@ -598,25 +562,6 @@ repair_bootstrap_secrets() {
       -n argocd --dry-run=client -o yaml \
       | kubectl_r label --local -f - argocd.argoproj.io/secret-type=repository -o yaml \
       | kubectl_r apply -f -
-  fi
-}
-
-# cert-manager の sync タイミングで mail-tls が作られず mailserver が ContainerCreating で止まることがある。
-repair_mail_tls() {
-  local reason start_epoch stuck f
-  reason=$(kubectl_r get pod -n prod -l app=mailserver \
-    -o jsonpath='{.items[0].status.containerStatuses[0].state.waiting.reason}' 2>/dev/null || true)
-  [[ "${reason}" == "ContainerCreating" ]] || return 0
-
-  start_epoch=$(date -d "$(kubectl_r get pod -n prod -l app=mailserver -o jsonpath='{.items[0].status.startTime}' 2>/dev/null)" +%s 2>/dev/null || date +%s)
-  stuck=$(($(date +%s) - start_epoch))
-  ((stuck >= 120)) || return 0
-
-  if [[ -z "$(kubectl_r get secret mail-tls -n prod --ignore-not-found 2>/dev/null)" ]]; then
-    record "mail-tls が無く mailserver が ${stuck}s 停止しているため certificate 関連を apply します"
-    for f in certificate external-secret; do
-      kubectl_r apply -f "${REPO_ROOT}/gitops/manifests/prod/mailserver/${f}.yaml"
-    done
   fi
 }
 
@@ -692,7 +637,6 @@ main() {
     case "${status}" in
       absent)
         recreate_node "${DR_TARGET_NODE}"
-        update_mail_dns "${DR_TARGET_NODE}"
         ;;
       off) poweron_node "${DR_TARGET_NODE}" ;;
       *) log "サーバー状態 ${status}: DR_FORCE のためインフラ操作なしで Ansible から再実行します" ;;
