@@ -5,8 +5,7 @@
 # cloudflare-api-token Secret は cert-manager namespace に存在する必要がある。
 #
 # DNS-01 チャレンジ: Cloudflare API でTXTレコードを自動作成・削除する。
-# mail.aramakisai.com は proxied=false の直接 A レコードのため HTTP-01 も可だが
-# DNS-01 の方がポート開放不要で安全。
+# DNS-01 はポート開放が不要で、HTTP-01 より安全。
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:

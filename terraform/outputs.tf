@@ -1,5 +1,5 @@
 output "prod_node_1_ipv6" {
-  description = "prod-node-1 のパブリック IPv6 アドレス (mail.aramakisai.com AAAA)"
+  description = "prod-node-1 のパブリック IPv6 アドレス"
   value       = hcloud_server.nodes["prod-node-1"].ipv6_address
 }
 

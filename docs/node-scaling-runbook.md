@@ -49,7 +49,7 @@
 - `make kube-login` 済みで `make kubectl ARGS="get nodes"` が通ること。tailnet に接続していること。
 - CNPG のバックアップが正常であること (`kubectl get backups.postgresql.cnpg.io -A` で直近が `completed`)。
 - 各ノードのディスクが CNPG インスタンスの増分を収容できること。CNPG のストレージは `local-path` で、各インスタンスはスケジュールされたノードのローカルディスクに置かれる。
-- 作業はイベント前の余裕のある時間に行う。拡張中は mailserver が A-6 の区間だけ停止する (`prod-node-1` 固定のため)。
+- 作業はイベント前の余裕のある時間に行う。
 
 ---
 
@@ -184,7 +184,7 @@ make kubectl ARGS="get pods -n zitadel -l cnpg.io/cluster=zitadel-db -o wide"
 
 ### A-6. prod-node-1 を placement group へ追加する
 
-**prod-node-1 が停止する。mailserver はこの区間のみ停止する。** A-5 の完了後に行う。3 ノード・CNPG 冗長化済みであれば、停止中も etcd はメンバー 2 でクォーラムを維持し、データベース接続は残存ノードの待機系が引き継ぐ。停止時間を最小にするため、手順を先に確認してから始める。
+**prod-node-1 が停止する。** A-5 の完了後に行う。3 ノード・CNPG 冗長化済みであれば、停止中も etcd はメンバー 2 でクォーラムを維持し、データベース接続は残存ノードの待機系が引き継ぐ。停止時間を最小にするため、手順を先に確認してから始める。
 
 ```bash
 cd terraform
@@ -195,7 +195,7 @@ terraform plan -target='hcloud_server.nodes["prod-node-1"]'
 1. `plan` が再作成を示した場合は中止する。
 2. Hetzner Cloud Console で `prod-node-1` をシャットダウンする (Hetzner は既存サーバーの placement group 追加にオフラインを要求する)。
 3. `terraform apply -target='hcloud_server.nodes["prod-node-1"]'` で追加する。
-4. サーバーを起動し、`make kubectl ARGS="get nodes"` で全ノードが Ready に戻ることを確認する。停止中に CNPG が failover した場合、primary は戻らない。起動直後に DNS が復旧するまで mailserver の起動スクリプトが失敗しうるため、Dovecot 認証が止まっていれば Pod を再作成する。
+4. サーバーを起動し、`make kubectl ARGS="get nodes"` で全ノードが Ready に戻ることを確認する。停止中に CNPG が failover した場合、primary は戻らない。
 5. 失敗した場合は `prod-node-1` を起動して従前の状態へ戻し、追加ノードのみが所属する状態を記録する。
 
 **未検証** (既存サーバーの placement group 追加と、それに伴う停止・復帰は検証環境で行っていない。検証では全台を最初から同一構成で作成した)。prod-node-1 の停止中に残り 2 台でクォーラムが維持されることは、メンバー 3 で 1 台停止しても API が継続する挙動 (**k3d**) に基づく。
@@ -204,8 +204,7 @@ terraform plan -target='hcloud_server.nodes["prod-node-1"]'
 
 ### A-7. 投入後の全サービスを確認する
 
-- ArgoCD・CMS・認証基盤・メールサーバーが正常応答すること。
-- mailserver が `prod-node-1` 上で動作し続けていること。
+- ArgoCD・CMS・認証基盤が正常応答すること。
 - 意図しないワークロードが追加ノードへ移動していないこと (配置制約を設けていないため、再スケジュールで移動しうる)。
 
 ```bash

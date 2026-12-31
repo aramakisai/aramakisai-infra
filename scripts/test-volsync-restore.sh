@@ -5,7 +5,7 @@ set -euo pipefail
 # VolSync restic リストア検証スクリプト (タスク 6.2)
 #
 # Stalwart を一時停止し、S3 restic リポジトリから PVC にリストアを実施する。
-# リストア後に Stalwart を再起動し、SMTP/IMAP 疎通を確認する。
+# リストア後に Stalwart を再起動する。
 #
 # 使い方:
 #   ./scripts/test-volsync-restore.sh
@@ -14,8 +14,6 @@ set -euo pipefail
 #   - Infisical を経由して実行すること (例: infisical run -- ./scripts/test-volsync-restore.sh)
 #   - VolSync ReplicationSource が少なくとも 1 回成功していること
 #     (kubectl get replicationsource stalwart-backup -n prod で lastSyncTime を確認)
-#   - prod-node-1 に ssh 接続できること (SMTP/IMAP 確認用)
-#   - netcat (nc) が使用可能であること
 #
 # ⚠️  注意: このスクリプトは Stalwart を一時停止します。
 #          実行中はメールの送受信が一時的に停止します。
@@ -25,7 +23,6 @@ NAMESPACE="prod"
 STALWART_STS="stalwart"
 PVC_NAME="stalwart-data"
 RESTORE_NAME="stalwart-restore-$(date +%Y%m%d-%H%M%S)"
-MAIL_HOST="mail.aramakisai.com"
 
 # ── 前提チェック ──────────────────────────────────────────
 echo "=== 前提チェック ==="
@@ -155,38 +152,6 @@ echo "  ✅ Stalwart 起動確認"
 
 # Pod が Running になるまで少し待機
 sleep 10
-
-# ── SMTP/IMAP 疎通確認 ────────────────────────────────────
-echo ""
-echo "=== SMTP/IMAP 疎通確認 ==="
-
-check_port() {
-  local host="$1"
-  local port="$2"
-  local name="$3"
-  if timeout 5 bash -c "echo >/dev/tcp/${host}/${port}" 2>/dev/null; then
-    echo "  ✅ ${name} (port ${port}): 接続成功"
-    return 0
-  else
-    echo "  ❌ ${name} (port ${port}): 接続失敗"
-    return 1
-  fi
-}
-
-FAILED=0
-check_port "${MAIL_HOST}" 25  "SMTP"   || FAILED=1
-check_port "${MAIL_HOST}" 587 "SMTP (submission)" || FAILED=1
-check_port "${MAIL_HOST}" 993 "IMAP SSL" || FAILED=1
-
-if [[ ${FAILED} -eq 0 ]]; then
-  echo ""
-  echo "✅ SMTP/IMAP 疎通確認完了"
-else
-  echo ""
-  echo "⚠️  一部のポートへの接続に失敗しました"
-  echo "   Stalwart のログを確認してください:"
-  echo "   kubectl logs -n ${NAMESPACE} statefulset/${STALWART_STS} --tail=50"
-fi
 
 # ── クリーンアップ ────────────────────────────────────────
 echo ""

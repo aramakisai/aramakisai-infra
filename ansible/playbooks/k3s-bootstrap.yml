@@ -449,7 +449,7 @@
     - name: App of Apps (root.yaml) を適用
       # 適用後は ArgoCD が自律的に sync を開始:
       #   wave: -1  ESO (Helm Chart) + ClusterSecretStore
-      #   wave: 0   Directus, mailserver, cloudflared (adopt), ...
+      #   wave: 0   Directus, cloudflared (adopt), ...
       # cloudflared は既に稼働しているため ArgoCD が同名リソースを adopt する
       ansible.builtin.include_tasks: tasks/apply_manifests.yml
       vars:

@@ -1,7 +1,6 @@
 ---
 # prod namespace 定義
-# volsync.backube/privileged-movers: Mailserver (DMS) が root (UID 0) で動作するため
-# VolSync mover も root で実行する必要がある
+# volsync.backube/privileged-movers: Vaultwarden の VolSync mover が root (UID 0) で動作する必要があるため
 apiVersion: v1
 kind: Namespace
 metadata:

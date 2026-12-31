@@ -23,10 +23,6 @@ customRules:
          or proc.aname[3] in (package_mgmt_binaries) or proc.aname[4] in (package_mgmt_binaries)
          or proc.aname[5] in (package_mgmt_binaries) or proc.aname[6] in (package_mgmt_binaries))
 
-    # mailserver (docker-mailserver) は起動時に Postfix/Dovecot の設定を /etc 配下に再生成する。
-    # この再生成は start-mailserver.sh・sort・bash(user-patches.sh)・postconf 等 多数のプロセスから
-    # /etc/dms-settings・/etc/postfix/* 等へ広範に書き込むため、proc.name 単位の列挙では漏れる。
-    # docker-mailserver イメージによる /etc 書き込みは正常な起動処理のため image+namespace 単位で除外する。
     # cert-manager はベースイメージの update-ca-certificates で /etc/ssl/certs を更新する正常処理のため除外する。
     # k3s-bootstrap.yml (k3sバージョンアップ実行時) は systemd drop-in の k3s.service.env を
     # touch/tee で書き換える正常動作。host側のためimageを持たずfd.name単位で除外する。
@@ -38,8 +34,7 @@ customRules:
     # ※container.image.repository はレジストリ接頭辞込み (docker.io/...) で一致させる必要がある。
     - macro: known_etc_writer
       condition: >
-        ((k8s.ns.name=prod and container.image.repository=docker.io/mailserver/docker-mailserver)
-         or (k8s.ns.name=cert-manager and proc.exepath in (/usr/sbin/update-ca-certificates, /usr/bin/update-ca-certificates))
+        ((k8s.ns.name=cert-manager and proc.exepath in (/usr/sbin/update-ca-certificates, /usr/bin/update-ca-certificates))
          or (container.id=host and fd.name=/etc/systemd/system/k3s.service.env)
          or (container.id=host and proc.name=k3s-server and fd.name=/etc/rancher/k3s/k3s.yaml)
          or (container.id=host and dpkg_descendant
@@ -56,7 +51,7 @@ customRules:
          and not proc.name in (passwd_binaries, shadowutils_binaries, package_mgmt_binaries))
 
     - rule: Write below etc
-      desc: /etc 配下への書き込みを監査する。known_etc_writer (mailserver/cert-manager の正常な定期処理) は除外する
+      desc: /etc 配下への書き込みを監査する。known_etc_writer (cert-manager の正常な定期処理) は除外する
       condition: write_etc_common and not known_etc_writer
       output: File below /etc opened for writing (file=%fd.name command=%proc.cmdline pod=%k8s.pod.name namespace=%k8s.ns.name image=%container.image.repository)
       priority: ERROR
@@ -69,9 +64,7 @@ customRules:
 
     - rule: Run shell untrusted
       condition: >
-        and not (postgres_running_cnpg_backup
-                 or (k8s.ns.name=prod and container.image.repository=mailserver/docker-mailserver
-                     and proc.pname in (postfix-script, postconf, dovecot, doveconf, update-ca-certificates)))
+        and not postgres_running_cnpg_backup
       override:
         condition: append
 
@@ -95,7 +88,6 @@ customRules:
         or (k8s.ns.name=volsync and container.image.repository=quay.io/backube/volsync)
         or (k8s.ns.name=cert-manager and container.image.repository in (quay.io/jetstack/cert-manager-controller, quay.io/jetstack/cert-manager-webhook, quay.io/jetstack/cert-manager-cainjector))
         or (k8s.ns.name=external-secrets and container.image.repository=oci.external-secrets.io/external-secrets/external-secrets)
-        or (k8s.ns.name=ingress-nginx and container.image.repository=registry.k8s.io/ingress-nginx/controller)
         or (k8s.ns.name=argocd and container.image.repository=ghcr.io/dexidp/dex)
         or (k8s.ns.name=reloader and container.image.repository=ghcr.io/stakater/reloader)
         or (k8s.ns.name=ops-dashboard and container.image.repository=docker.io/library/python)

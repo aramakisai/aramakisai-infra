@@ -156,7 +156,7 @@ log "=== Step6.5: 本番バックアップ書き込み防止ループ起動 (App
 # 保護対象:
 #   1. CNPG Cluster の spec.backup (barman WAL streaming → prod S3)
 #   2. CNPG ScheduledBackup CR (週次フルバックアップ → prod S3)
-#   3. VolSync ReplicationSource CR (mailserver/vaultwarden → prod Restic)
+#   3. VolSync ReplicationSource CR (vaultwarden → prod Restic)
 #
 # ArgoCD が sync するたびに上記を復元しようとするため、
 # App of Apps apply の前にバックグラウンドループを起動し、
@@ -307,18 +307,6 @@ _check_db "directus-db"    "directus"    "postgres"
 _check_db "vaultwarden-db" "app"         "postgres"
 _check_db "presence-db"    "app"         "postgres"
 
-# mailserver データ確認 (Dovecot Maildir 形式: cur/ new/ 配下のファイルを計上)
-log "  mailserver-data PVC の内容確認"
-MAIL_POD=$(kubectl_r get pod -n prod -l app=mailserver \
-  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
-if [[ -n "$MAIL_POD" ]]; then
-  MAIL_COUNT=$(kubectl_r exec -n prod "${MAIL_POD}" \
-    -- find /var/mail -type f \( -path "*/cur/*" -o -path "*/new/*" \) 2>/dev/null | wc -l || true)
-  log "  mailserver メールボックスファイル数 (cur+new): ${MAIL_COUNT:-取得失敗}"
-else
-  log "  警告: mailserver Pod が見つかりません"
-fi
-
 # ============================================================
 # 13. アクセス方法の出力
 # ============================================================
@@ -345,10 +333,6 @@ log ""
 log "# Vaultwarden"
 log "kubectl --kubeconfig=/tmp/kubeconfig-dr-test port-forward svc/vaultwarden -n prod 8081:80"
 log "URL: http://localhost:8081"
-log ""
-log "# Roundcube"
-log "kubectl --kubeconfig=/tmp/kubeconfig-dr-test port-forward svc/roundcube -n prod 8082:80"
-log "URL: http://localhost:8082"
 log ""
 log "# Room Presence"
 log "kubectl --kubeconfig=/tmp/kubeconfig-dr-test port-forward svc/room-presence -n prod 8083:3000"

@@ -32,7 +32,6 @@ CURL_RETRIES=2
 ENDPOINTS=(
   "https://idp.aramakisai.com"
   "https://argocd.aramakisai.com"
-  "https://webmail.aramakisai.com"
 )
 
 # ============================================================

@@ -1,5 +1,5 @@
 # ============================================================
-# Healthchecks.io — Dead Man's Switch (mailserver バックアップ生存確認)
+# Healthchecks.io — Dead Man's Switch (festival_monitor 生存確認)
 # ============================================================
 # 通知先の webhook (discord-ops) はコンソールで管理し、ID だけを data source で引く
 # (DISCORD_OPS_WEBHOOK_URL をコンソールに直接入力し、同値を Infisical にも記録してローテーション追跡を可能にする)

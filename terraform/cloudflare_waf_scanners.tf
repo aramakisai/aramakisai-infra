@@ -5,7 +5,7 @@
 #
 # zone あたり http_request_firewall_custom フェーズの entrypoint ruleset は 1 つのみ。
 # Free プランはカスタムルール 5 件までなので、パターンは 1 ルールに or で束ねて枠を節約する。
-# 他ホスト (cms の /api/graphql や webmail の .php など) は正規利用があり得るため、
+# 他ホスト (cms の /api/graphql など) は正規利用があり得るため、
 # 必ず http.host で apex に限定する。
 #
 # /2025 は Worker が旧 WordPress サーバーへリバースプロキシしている。/wp-* は旧サイトの正規ページが無く、
