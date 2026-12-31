@@ -19,12 +19,6 @@ locals {
       url  = "https://argocd.aramakisai.com"
       port = null
     }
-    webmail = {
-      name = "Webmail (Roundcube)"
-      type = "HTTP"
-      url  = "https://webmail.aramakisai.com"
-      port = null
-    }
     idp = {
       name = "Zitadel IdP"
       type = "HTTP"
@@ -48,18 +42,6 @@ locals {
       keyword_value = "updatedAt"
       # provider が KEYWORD で必須とするため明示する
       keyword_case_type = "CaseSensitive"
-    }
-    autoconfig = {
-      name = "メールクライアント自動設定 (autoconfig)"
-      type = "HTTP"
-      url  = "https://autoconfig.aramakisai.com/mail/config-v1.1.xml"
-      port = null
-    }
-    mail_tcp = {
-      name = "docker-mailserver TCP到達性 (443)"
-      type = "PORT"
-      url  = "mail.aramakisai.com"
-      port = 443
     }
   }
 }

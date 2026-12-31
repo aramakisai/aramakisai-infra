@@ -96,47 +96,8 @@ resource "cloudflare_record" "cms" {
 }
 
 # ============================================================
-# Stalwart メールサーバー
+# メール (Google Workspace)
 # ============================================================
-
-# mail.aramakisai.com → prod-node-1 のみ (A + AAAA)
-#
-# StatefulSet は hostNetwork を使用しており、Pod が稼働するノードのみがポート
-# 25/587/465/143/993/443 に応答する。StatefulSet は prod-node-1 に固定
-# (statefulset.yaml の nodeSelector: kubernetes.io/hostname: prod-node-1) して
-# あるため、DNS も prod-node-1 の IP 1 件のみを指定する。
-#
-# proxied = false: Cloudflare プロキシは SMTP/IMAP を中継できない
-resource "cloudflare_record" "mail_prod_node_1" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "mail"
-  value   = hcloud_server.nodes["prod-node-1"].ipv6_address
-  type    = "AAAA"
-  proxied = false
-  comment = "Stalwart mail IPv6 (prod-node-1 固定)"
-}
-
-resource "cloudflare_record" "mail_prod_node_1_ipv4" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "mail"
-  value   = hcloud_server.nodes["prod-node-1"].ipv4_address
-  type    = "A"
-  proxied = false
-  comment = "Stalwart mail IPv4 (prod-node-1 固定)"
-}
-
-# PTR (rDNS): Hetzner が管理する逆引き DNS。外部 MTA がスパム判定に使用する。
-resource "hcloud_rdns" "mail_ipv4" {
-  server_id  = hcloud_server.nodes["prod-node-1"].id
-  ip_address = hcloud_server.nodes["prod-node-1"].ipv4_address
-  dns_ptr    = "mail.aramakisai.com"
-}
-
-resource "hcloud_rdns" "mail_ipv6" {
-  server_id  = hcloud_server.nodes["prod-node-1"].id
-  ip_address = hcloud_server.nodes["prod-node-1"].ipv6_address
-  dns_ptr    = "mail.aramakisai.com"
-}
 
 # MX レコード: aramakisai.com のメールを mail.aramakisai.com に転送
 resource "cloudflare_record" "mx" {
@@ -149,11 +110,11 @@ resource "cloudflare_record" "mx" {
   comment  = "Stalwart MX record"
 }
 
-# SPF (ドメイン全体): MX で許可されたサーバーからの送信を許可
+# SPF (ドメイン全体): Google Workspace からの送信のみ許可
 resource "cloudflare_record" "spf" {
   zone_id = local.tf_inputs.cloudflare_zone_id
   name    = "@"
-  value   = "v=spf1 mx -all"
+  value   = "v=spf1 include:_spf.google.com -all"
   type    = "TXT"
   proxied = false
   comment = "SPF record"
@@ -189,16 +150,6 @@ resource "google_site_verification_owner" "terraform_apply" {
   email           = google_service_account.cms["terraform-apply"].email
 }
 
-# SPF (mail サブドメイン): mail.aramakisai.com 自体からの送信を許可
-resource "cloudflare_record" "spf_mail" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "mail"
-  value   = "v=spf1 a -all"
-  type    = "TXT"
-  proxied = false
-  comment = "SPF record for mail subdomain (Stalwart)"
-}
-
 # DMARC: SPF/DKIM 失敗時は reject、集計・フォレンジックレポートを postmaster@ に送信
 resource "cloudflare_record" "dmarc" {
   zone_id = local.tf_inputs.cloudflare_zone_id
@@ -207,19 +158,6 @@ resource "cloudflare_record" "dmarc" {
   type    = "TXT"
   proxied = false
   comment = "DMARC record"
-}
-
-# ============================================================
-# DKIM 署名鍵 (DMS 用)
-# ============================================================
-
-resource "cloudflare_record" "dkim" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "mail._domainkey"
-  value   = "v=DKIM1; h=sha256; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5B0r+Gw8taECJlZrSjeqpu7ofGRvKguAY03NgLIOdRctFfX95Dn0/IF+ujCGPC7u5qFaPw/AomifYmuZ9f4+eNtQCu3IkJdLiF1SEQHgfWZKezPGmeH+Bd7VyvjkVCJZe2KJNiN4HNc0pCXRt437mSr2xid1pug4niUUe3wiwDveio75+tOpAxdP4sbgmd6/RJbtKhSF/cZ1HCKe/yEjN59a3f1ebzOtJTGImEbz6jvb8IB7U3F82tBKaCSpp11jl8P3Z+SmmcPG278D4E5o2/W0YpwDkqxafMzhqH2yG4LR9spoq4szxQaExHpYeg2pJZU9w5KzpR+0zi5U7WM0AQIDAQAB"
-  type    = "TXT"
-  proxied = false
-  comment = "DKIM public key TXT record for DMS"
 }
 
 # ============================================================
@@ -233,101 +171,6 @@ resource "cloudflare_record" "smtp_tls" {
   type    = "TXT"
   proxied = false
   comment = "SMTP TLS reporting (RFC 8460)"
-}
-
-# ============================================================
-# メールクライアント自動設定 (autoconfig / autodiscover)
-# ============================================================
-
-# Roundcube Webmail: https://webmail.aramakisai.com
-# Roundcube 自身が Authentik OAuth2 で保護 → Tunnel → roundcube Pod
-resource "cloudflare_record" "webmail" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "webmail"
-  value   = local.tunnel_cname
-  type    = "CNAME"
-  proxied = true
-  comment = "Roundcube Webmail (Cloudflare Tunnel)"
-}
-
-# Thunderbird 系: https://autoconfig.aramakisai.com/mail/config-v1.1.xml
-resource "cloudflare_record" "autoconfig" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "autoconfig"
-  value   = "mail.aramakisai.com"
-  type    = "CNAME"
-  proxied = false
-  comment = "Thunderbird autoconfig (Stalwart)"
-}
-
-# Outlook 系: https://autodiscover.aramakisai.com/autodiscover/autodiscover.xml
-resource "cloudflare_record" "autodiscover" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "autodiscover"
-  value   = "mail.aramakisai.com"
-  type    = "CNAME"
-  proxied = false
-  comment = "Outlook autodiscover (Stalwart)"
-}
-
-# ============================================================
-# SRV レコード (メールクライアント自動設定)
-# ============================================================
-
-resource "cloudflare_record" "srv_imaps" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "_imaps._tcp"
-  type    = "SRV"
-  proxied = false
-  data {
-    priority = 0
-    weight   = 1
-    port     = 993
-    target   = "mail.aramakisai.com"
-  }
-  comment = "IMAPS SRV (Mailserver)"
-}
-
-resource "cloudflare_record" "srv_imap" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "_imap._tcp"
-  type    = "SRV"
-  proxied = false
-  data {
-    priority = 0
-    weight   = 1
-    port     = 143
-    target   = "mail.aramakisai.com"
-  }
-  comment = "IMAP SRV (Mailserver)"
-}
-
-resource "cloudflare_record" "srv_submissions" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "_submissions._tcp"
-  type    = "SRV"
-  proxied = false
-  data {
-    priority = 0
-    weight   = 1
-    port     = 465
-    target   = "mail.aramakisai.com"
-  }
-  comment = "SMTPS SRV (Mailserver)"
-}
-
-resource "cloudflare_record" "srv_submission" {
-  zone_id = local.tf_inputs.cloudflare_zone_id
-  name    = "_submission._tcp"
-  type    = "SRV"
-  proxied = false
-  data {
-    priority = 0
-    weight   = 1
-    port     = 587
-    target   = "mail.aramakisai.com"
-  }
-  comment = "SMTP Submission SRV (Mailserver)"
 }
 
 # ============================================================

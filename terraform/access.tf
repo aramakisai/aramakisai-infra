@@ -37,8 +37,6 @@ resource "cloudflare_zero_trust_access_identity_provider" "zitadel" {
 #                                                domain とは別に自動生成されるため個別に保護要
 #
 # 非保護 (自前認証あり):
-#   webmail.aramakisai.com   Roundcube が IdP OAuth2 で保護 (本番切替はtask9.4、現状はauthentik)
-#                            CF Access を重ねると二重認証になるため除外
 #   argocd.aramakisai.com    ArgoCD 自前認証 (admin / IdP SSO) で保護
 # ============================================================
 

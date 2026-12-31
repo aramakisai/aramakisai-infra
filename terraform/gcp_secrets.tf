@@ -7,7 +7,6 @@ locals {
     prod_CLOUDFLARE_PURGE_TOKEN              = ["cms-prod-runtime"]
     prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_ID     = ["cms-prod-runtime"]
     prod_SIGNAGE_NOTIFY_ACCESS_CLIENT_SECRET = ["cms-prod-runtime"]
-    prod_NOREPLY_SMTP_PASSWORD               = ["cms-prod-runtime"]
     prod_CMS_PROD_OIDC_CLIENT_ID             = ["cms-prod-runtime"]
     prod_CMS_PROD_OIDC_CLIENT_SECRET         = ["cms-prod-runtime"]
     prod_S3_ACCESS_KEY_ID                    = ["cms-prod-runtime"]
